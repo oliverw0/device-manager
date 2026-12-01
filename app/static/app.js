@@ -1528,6 +1528,10 @@ function boostTo(url, push) {
     .catch(() => { window.location.href = url; });
 }
 
+// A page's panels pop in as it arrives (main.arrive: static/shell.css); once they're in, a live region swapping its
+// content in place stays put.
+function settleArrival(main) { if (main) setTimeout(() => main.classList.remove("arrive"), 1100); }
+
 function swapPage(doc, url, push) {
   const newMain = doc.querySelector("main.container");
   const curMain = document.querySelector("main.container");
@@ -1537,6 +1541,7 @@ function swapPage(doc, url, push) {
   PAGE_TIMERS = [];
 
   curMain.replaceWith(newMain);
+  settleArrival(newMain);
   // the menu (templates/_shell.html), for which page is current and its badges
   const newNav = doc.getElementById("nxs-side");
   const curNav = document.getElementById("nxs-side");
@@ -1581,6 +1586,7 @@ function initBoost() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  settleArrival(document.querySelector("main.container"));
   initBoost();
   resumeUpdates();
   const connectBtn = document.getElementById("term-connect");

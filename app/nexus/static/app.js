@@ -7,6 +7,8 @@ const LED = { ok: "on", warn: "warn", bad: "off", neutral: "" };
 const CDN = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons";
 const NET_HISTORY = 48; // samples at 5 s = 4 minutes of sparkline
 let view = null;        // last /api/overview
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window: just don't remember */ } } };
 let lastOk = 0;
 const hist = new Map(); // key -> [{d, u}]
 const localTurns = [];  // things asked from this page, until Willow's log has them
@@ -1163,24 +1165,87 @@ function warnings(v) {
     </div></div>`).join("") : "";
 }
 const KIND = { decision: ["warn", "Decision"], claude: ["neutral", "Claude brief"], todo: ["neutral", "To do"] };
-function todo(v) {
-  const t = v.todo;
-  count("todo-meta", t.length);
-  $("todo-list").innerHTML = t.length ? t.map((x) => {
-    const done = x.actions.find((a) => a[0] === "done"), copy = x.actions.find((a) => a[0] === "copy");
-    const due = dueInfo(x.due), [kc, kl] = KIND[x.kind] || KIND.todo;
-    return `<div class="todo-row">
-      <button class="check" type="button" data-do="done" data-id="${esc(JSON.stringify(done[1]))}" aria-label="Mark “${esc(x.title)}” done" title="Done">
-        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
-      <div class="body"><div class="t">${esc(x.title.replace(/^Claude:\s*(.)/, (_, c) => c.toUpperCase()))}</div>
-        <div class="m"><span class="state ${kc}">${kl}</span>${due ? `<span class="${due.cls}">${esc(due.text)}</span>` : ""}<span>${ago(x.at)}</span></div>
-        ${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ""}
-        ${copy ? `<div class="row-actions">${btn(copy)}</div>` : ""}
-      </div></div>`;
-  }).join("") : `<p class="empty"><span class="led on"></span>The list is empty.</p>`;
+// ---------- the to-do panel: Current (open) and All (open, then every closed item Willow keeps, searchable).
+// A tick shows at once and stays: the board's data is rebuilt every 20 s, so what you just did (pend) wins over the
+// server's list until the list agrees, or for two minutes if it never does (the demo).
+const pend = new Map(); // id -> {done, at, item}
+let todoTab = store.get("nexus-todo-tab") === "all" ? "all" : "current", todoQ = "";
+const LINGER = 1100;    // a ticked row stays in Current this long, struck through, then slides out
+function todoItems() {
+  const v = view || {}, now = Date.now();
+  const rows = new Map([...(v.todo || []).map((x) => [x.id, { ...x, done: false }]), ...(v.todo_done || []).map((x) => [x.id, { ...x, done: true }])]);
+  for (const [id, p] of pend) {
+    const x = rows.get(id);
+    if (now - p.at > 120000 || (x && x.done === p.done && now - p.at > LINGER)) { pend.delete(id); continue; }
+    rows.set(id, { ...(x || p.item), done: p.done, done_at: p.done ? (x?.done_at || now / 1000) : null, fresh: now - p.at < LINGER });
+  }
+  return [...rows.values()];
 }
+function todoRow(x) {
+  const due = x.done ? null : dueInfo(x.due), [kc, kl] = KIND[x.kind] || KIND.todo, copy = x.actions?.find((a) => a[0] === "copy");
+  const title = x.title.replace(/^Claude:\s*(.)/, (_, c) => c.toUpperCase());
+  const leaving = todoTab === "current" && x.done;
+  return `<div class="todo-row${x.done ? " done" : ""}${leaving ? " leaving" : ""}${x.fresh ? " fresh" : ""}" data-row="${esc(x.id)}">
+      <button class="check${x.done ? " done" : ""}" type="button" data-todo="${esc(x.id)}" aria-pressed="${x.done}"
+        aria-label="${x.done ? `Reopen “${esc(title)}”` : `Mark “${esc(title)}” done`}" title="${x.done ? "Reopen" : "Done"}">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+      <div class="body"><div class="t">${esc(title)}</div>
+        <div class="m"><span class="state ${x.done ? "neutral" : kc}">${kl}</span>${due ? `<span class="${due.cls}">${esc(due.text)}</span>` : ""}<span>${x.done ? `closed ${ago(x.done_at)}` : ago(x.at)}</span></div>
+        ${x.detail ? `<div class="d">${esc(x.detail)}</div>` : ""}
+        ${copy && !x.done ? `<div class="row-actions">${btn(copy)}</div>` : ""}
+      </div></div>`;
+}
+function renderTodo() {
+  if (!view) return;
+  const items = todoItems(), open = items.filter((x) => !x.done);
+  count("todo-meta", open.length);
+  $("todo-search").hidden = todoTab !== "all";
+  let rows;
+  if (todoTab === "current") rows = items.filter((x) => !x.done || x.fresh); // a row you just ticked stays where it was
+  else {
+    const q = todoQ.trim().toLowerCase();
+    rows = [...open, ...items.filter((x) => x.done).sort((a, b) => b.done_at - a.done_at)]
+      .filter((x) => !q || `${x.title} ${x.detail || ""}`.toLowerCase().includes(q));
+  }
+  $("todo-list").innerHTML = rows.length ? rows.map(todoRow).join("")
+    : !view.todo_ok ? `<p class="empty"><span class="led off"></span>Couldn't reach Willow's list.</p>`
+    : todoTab === "all" && todoQ.trim() ? `<p class="empty">Nothing matches “${esc(todoQ.trim())}”.</p>`
+    : `<p class="empty"><span class="led on"></span>The list is empty.</p>`;
+}
+function todo() { renderTodo(); }
+function todoById(id) { return todoItems().find((x) => x.id === id); }
+$("todo-tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-t]");
+  if (!b || b.dataset.t === todoTab) return;
+  todoTab = b.dataset.t;
+  store.set("nexus-todo-tab", todoTab);
+  for (const x of $("todo-tabs").children) { x.classList.toggle("active", x === b); x.setAttribute("aria-selected", x === b); }
+  renderTodo();
+  const list = $("todo-list"); // the new list slides in from the side it's on
+  list.classList.remove("from-left", "from-right"); void list.offsetWidth;
+  list.classList.add(todoTab === "all" ? "from-right" : "from-left");
+});
+$("todo-q").addEventListener("input", (e) => { todoQ = e.target.value; renderTodo(); });
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-todo]");
+  if (!b) return;
+  const id = b.dataset.todo, x = todoById(id);
+  if (!x) return;
+  const done = !x.done;
+  pend.set(id, { done, at: Date.now(), item: x });
+  renderTodo();
+  if (todoTab === "current" && done) setTimeout(renderTodo, LINGER + 50);
+  try {
+    await post("api/act", { do: done ? "done" : "undo", id });
+    toast(done ? "Ticked off your list." : "Back on your list.");
+  } catch (err) {
+    pend.delete(id);
+    renderTodo();
+    toast(`That didn't work: ${err.message}`, "bad");
+  }
+});
 function foot(v) {
-  const names = { wan: "Public IP", status: "Health", devices: "Devices", ctrs: "Containers", willow: "Willow", log: "Log", usage: "Claude", net: "Glances", plex: "Tautulli", jellyfin: "Jellyfin", seerr: "Seerr" };
+  const names = { wan: "Public IP", status: "Health", devices: "Devices", ctrs: "Containers", willow: "Willow", log: "Log", list: "List", usage: "Claude", net: "Glances", plex: "Tautulli", jellyfin: "Jellyfin", seerr: "Seerr" };
   const s = Object.entries(v.sources);
   $("foot").innerHTML = `<div class="srcs">${s.map(([k, ok]) => `<span><span class="led ${ok ? "on" : "off"}"></span>${esc(names[k] || k)}</span>`).join("")}</div>
     <div>${s.filter(([, ok]) => ok).length}/${s.length} SOURCES · UPDATED ${new Date(v.at * 1000).toLocaleTimeString("en-AU", { hour12: false })}</div>
@@ -1196,8 +1261,8 @@ $("todo-add").addEventListener("submit", async (e) => {
   try {
     const d = await post("api/act", { do: "add", id: text });
     input.value = "";
+    if (d.item) { pend.set(d.item.id, { done: false, at: Date.now(), item: d.item }); renderTodo(); } // shown now, not at the next rebuild
     toast(d.say || "Added to your list.");
-    load();
   } catch (err) {
     toast(`That didn't work: ${err.message}`, "bad");
   } finally {
@@ -1235,17 +1300,15 @@ document.addEventListener("click", async (e) => {
     catch { toast("Couldn't copy here: open NEXUS on nexus.wiles.au.", "warn"); }
     return;
   }
-  const card = b.closest(".item, .warn-row, .todo-row, .mrow");
+  const card = b.closest(".item, .warn-row, .mrow");
   card?.querySelectorAll("button").forEach((x) => (x.disabled = true));
-  if (what === "done") b.classList.add("done");
   try {
     const d = await post("api/act", { do: what, id });
     if (what === "pass") b.textContent = "With Willow"; // the item stays: it isn't fixed yet
-    else card?.classList.add(what === "done" ? "done" : "gone");
+    else card?.classList.add("gone");
     toast(d.say || "Done.");
     setTimeout(load, 1200);
   } catch (err) {
-    b.classList.remove("done");
     card?.querySelectorAll("button").forEach((x) => (x.disabled = false));
     toast(`That didn't work: ${err.message}`, "bad");
   }
@@ -1267,8 +1330,6 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------- tabs in the side panels: what matters first, the rest one click away
-const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-                set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window: just don't remember */ } } };
 function count(id, n, cls = "") { // Night Panel header-tab counts: plain, or .attention (amber) / .attention.bad (red)
   const el = $(id); el.textContent = n || ""; el.className = cls === "warn" ? "count attention" : cls === "bad" ? "count attention bad" : "count"; }
 let rightPicked = false; // once you pick a tab on the right, refreshes leave it alone
@@ -1298,11 +1359,15 @@ function pickTabs(v) {
 selectTab("left", store.get("nexus-tab-left") || "watching");
 
 // ---------- load
+let loads = 0; // a slow load that started before a newer one is thrown away, so it can't redraw older data over newer
 async function load() {
+  const mine = ++loads;
   try {
     const r = await fetch("api/overview", { cache: "no-store" });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    view = await r.json();
+    const v = await r.json();
+    if (mine !== loads) return;
+    view = v;
     lastOk = Date.now();
     for (const h of view.map.hosts) for (const g of h.guests || []) if (!g.off && !hist.has(String(g.id))) remember(String(g.id), g.net);
     for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["machines", machines],

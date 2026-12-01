@@ -25,7 +25,7 @@
 </head>
 <body class="np-pattern {{ 'nxs' if request.session.get('is_admin') else 'no-nav' }}">
   {% if request.session.get('is_admin') %}{% include "_shell.html" %}{% else %}<div class="wallpaper" aria-hidden="true"></div>{% endif %}
-  <main class="container">
+  <main class="container arrive">
     {% block content %}{% endblock %}
   </main>
 

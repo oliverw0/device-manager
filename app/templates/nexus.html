@@ -10,12 +10,12 @@
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-180.png?v={{ static_version }}">
   <link rel="stylesheet" href="/static/tokens.css?v={{ static_version }}">
-  <link rel="stylesheet" href="bundle.css?v=87">
-  <link rel="stylesheet" href="app.css?v=87">
+  <link rel="stylesheet" href="bundle.css?v=88">
+  <link rel="stylesheet" href="app.css?v=88">
   <link rel="stylesheet" href="/static/weather.css?v={{ static_version }}">
   <link rel="stylesheet" href="/static/shell.css?v={{ static_version }}">
   <link rel="stylesheet" href="/static/look.css?v={{ static_version }}">
-  <script src="app.js?v=87" defer></script>
+  <script src="app.js?v=88" defer></script>
   <script src="/static/shell.js?v={{ static_version }}" defer></script>
   <script src="/static/weather.js?v={{ static_version }}" defer></script>
   <!-- arriving from another NEXUS page crossfades (static/shell.css); if no frame gets drawn (a hidden or throttled tab) the
@@ -68,9 +68,14 @@
 
     <div class="ov-side">
       <section class="sec glass sec-todo" id="todo" aria-labelledby="todo-h">
-        <div class="sec-head"><span class="sec-dot"></span><h2 id="todo-h">To-do</h2><span class="count" id="todo-meta"></span><span class="sec-rule"></span></div>
+        <div class="sec-head"><span class="sec-dot"></span><h2 id="todo-h">To-do</h2><span class="count" id="todo-meta"></span>
+          <div class="head-tabs" id="todo-tabs" role="tablist" aria-label="Which items">
+            <button type="button" data-t="current" role="tab" aria-selected="true" class="active">Current</button>
+            <button type="button" data-t="all" role="tab" aria-selected="false">All</button>
+          </div><span class="sec-rule"></span></div>
         <div class="sec-body">
         <form class="todo-add" id="todo-add" target="_self" autocomplete="off"><input id="todo-new" maxlength="200" placeholder="Add a to-do…" aria-label="Add a to-do"><button type="submit" class="btn">Add</button></form>
+        <label class="todo-search" id="todo-search" hidden><input id="todo-q" type="search" placeholder="Search open and closed items" aria-label="Search the list" autocomplete="off"></label>
         <div id="todo-list"></div>
         </div>
       </section>
