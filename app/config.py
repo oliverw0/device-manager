@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     ntfy_url: str = ""  # full topic URL, e.g. https://ntfy.sh/my-private-topic
     # Other ntfy topics the Overview's notifications read back (nexus/notices.py): "Willow=https://ntfy.sh/…,Muso=…"
     ntfy_feeds: str = ""
+    # Google Calendar's private iCal address(es), comma separated, for the Overview's calendar (nexus/calendar.py).
+    # A secret: the same one Willow reads. Empty: no calendar.
+    calendar_ics: str = ""
     ntfy_default_priority: str = "default"
 
     admin_username: str = "admin"

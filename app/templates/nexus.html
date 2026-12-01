@@ -10,12 +10,12 @@
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-180.png?v={{ static_version }}">
   <link rel="stylesheet" href="/static/tokens.css?v={{ static_version }}">
-  <link rel="stylesheet" href="bundle.css?v=83">
-  <link rel="stylesheet" href="app.css?v=83">
+  <link rel="stylesheet" href="bundle.css?v=87">
+  <link rel="stylesheet" href="app.css?v=87">
   <link rel="stylesheet" href="/static/weather.css?v={{ static_version }}">
   <link rel="stylesheet" href="/static/shell.css?v={{ static_version }}">
   <link rel="stylesheet" href="/static/look.css?v={{ static_version }}">
-  <script src="app.js?v=83" defer></script>
+  <script src="app.js?v=87" defer></script>
   <script src="/static/shell.js?v={{ static_version }}" defer></script>
   <script src="/static/weather.js?v={{ static_version }}" defer></script>
   <!-- arriving from another NEXUS page crossfades (static/shell.css); if no frame gets drawn (a hidden or throttled tab) the
@@ -34,13 +34,24 @@
 </nav>
 
 <div class="deck" id="deck">
-  <!-- Overview: the new tab page. pve's instrument cluster is the wallpaper (its dials are pve's CPU, power and memory;
-       its lamps light when something needs you and open the list); your to-do list and notifications float on the
-       right; your apps and every machine's light sit along the bottom -->
+  <!-- Overview: the new tab page, glass over the night road: the time, weather and what's on (what needs you is
+       the top bar's count, which opens the list); the machines; pve's CPU, power and memory as gauges; your apps along the bottom; your to-do list and
+       notifications on the right -->
   <div class="view v-overview" data-v="overview">
-    <!-- what needs you, floating over the wallpaper like markers on a map: only the lamps that are on -->
     <div class="ov-open">
-      <div class="lamps-row" id="lamps-row" role="group" aria-label="What needs you"></div>
+      <!-- the time, today's weather and what's on, like a lock screen over the wallpaper (the top bar's own clock and
+           weather step aside on this tab) -->
+      <section class="ov-hero" aria-label="Time, weather and what's on">
+        <div class="hero-clock">
+          <div class="hero-time" id="hero-time"></div>
+          <div class="hero-date" id="hero-date"></div>
+          <button type="button" class="hero-wx" id="hero-wx" hidden></button>
+        </div>
+        <section class="hero-cal" id="hero-cal" aria-labelledby="cal-h" hidden>
+          <h2 id="cal-h">What's on</h2>
+          <ol id="cal-list"></ol>
+        </section>
+      </section>
       <section class="glass msum" id="machines" aria-label="Machines, VMs and containers"><div class="msum-row" id="mach"></div></section>
     </div>
 

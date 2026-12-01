@@ -9,3 +9,5 @@ itsdangerous==2.2.0
 asyncssh==2.17.0
 websockets==13.1
 tzdata==2024.1  # zoneinfo has no system tz db on Windows; harmless on Linux
+icalendar==7.3.2
+recurring-ical-events==3.8.2

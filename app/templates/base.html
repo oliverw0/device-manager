@@ -24,7 +24,7 @@
   <script>addEventListener("pagereveal", (e) => { if (e.viewTransition) setTimeout(() => e.viewTransition.skipTransition(), 1200); });</script>
 </head>
 <body class="np-pattern {{ 'nxs' if request.session.get('is_admin') else 'no-nav' }}">
-  {% if request.session.get('is_admin') %}{% include "_shell.html" %}{% endif %}
+  {% if request.session.get('is_admin') %}{% include "_shell.html" %}{% else %}<div class="wallpaper" aria-hidden="true"></div>{% endif %}
   <main class="container">
     {% block content %}{% endblock %}
   </main>
@@ -37,7 +37,7 @@
         <button type="button" id="term-connect" class="secondary" disabled>Connect</button>
         <span class="spacer"></span>
         <input type="file" id="term-file" hidden>
-        <button type="button" id="term-upload" class="secondary" title="Upload a file to the selected user's home dir">↑ Upload</button>
+        <button type="button" id="term-upload" class="secondary" title="Upload a file to the selected user's home dir">Upload</button>
         <button type="button" id="term-close" class="secondary" title="Close terminal">✕</button>
       </div>
       <div id="term-body" class="term-body"></div>

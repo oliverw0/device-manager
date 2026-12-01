@@ -2,14 +2,10 @@
 {% import "_macros.html" as ui %}
 {% block title %}Containers - NEXUS{% endblock %}
 {% block content %}
+{% set down = containers | length - running %}
 <div class="page-head">
   <h1>Containers</h1>
-</div>
-
-<div class="tiles">
-  <div class="tile"><div class="tile-value">{{ containers | length }}</div><div class="tile-label">Total</div></div>
-  <div class="tile ok"><div class="tile-value">{{ running }}</div><div class="tile-label">Running</div></div>
-  <div class="tile bad"><div class="tile-value">{{ containers | length - running }}</div><div class="tile-label">Not running</div></div>
+  <span class="page-count">{{ containers | length }} on every machine, {{ running }} running{% if down %}, <span class="bad">{{ down }} not running</span>{% endif %}</span>
 </div>
 
 <section class="panel">

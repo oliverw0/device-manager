@@ -404,21 +404,6 @@ function cluster() {
   setTimeout(set, 850);
   setTimeout(() => svgs.forEach((g) => g.classList.remove("keyon")), 1500);
 }
-// what needs you, as markers over the wallpaper: only the lamps that are on (hover for why, click for the list with its
-// buttons); one "All clear" marker when nothing is
-const LAMP_ICON = { Machines: "M4 6h16v9H4zM9 19h6M12 15v4", Checks: "M5 12.5l4.5 4.5L19 7.5", Downloads: "M12 4v11M7 10l5 5 5-5M5 20h14",
-  Problems: "M12 3l10 18H2zM12 10v5M12 18v.5", Disks: "M4 7a8 3 0 0 0 16 0a8 3 0 0 0-16 0v10a8 3 0 0 0 16 0V7", Approvals: "M12 3v4M12 17v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6",
-  Willow: "M5 10C8 5 16 5 19 10M8 9v9M12 8v11M16 9v8", Claude: "M4 5h16v11H10l-5 4v-4H4z" };
-function lamps(v) {
-  const row = $("lamps-row");
-  if (!row) return;
-  const on = (v.lamps || []).filter((l) => l.level !== "ok");
-  row.innerHTML = on.length ? on.map((l) => `<button type="button" class="lamp glass ${l.level}" data-lamp="${esc(l.name)}"
-      aria-label="${esc(l.name)}: ${esc(l.text.toLowerCase())}"><span class="lamp-dot"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${LAMP_ICON[l.name] || "M12 12h.01"}"/></svg>
-      <span>${esc(l.name)}</span><span class="lamp-t">${esc(l.text.charAt(0) + l.text.slice(1).toLowerCase())}</span></button>`).join("")
-    : `<button type="button" class="lamp glass clear"><span class="lamp-dot"></span><span>All clear</span><span class="lamp-t">Nothing needs you</span></button>`;
-}
-document.addEventListener("click", (e) => { if (e.target.closest("#lamps-row .lamp")) openNeeds(); });
 cluster(); // the markings straight away; the needles and the key-on test when pve's numbers arrive
 function openNeeds() { const d = $("needs-dlg"); if (d && !d.open) { hideTip(); d.showModal(); } }
 // the top bar's "N things need you" opens the same list when you're on the board
@@ -447,6 +432,61 @@ async function pollNotices() {
 }
 pollNotices();
 setInterval(pollNotices, 60000);
+
+// ---------- the Overview's clock, weather and calendar (the weather comes from /static/weather.js's reading; the
+// calendar is the next week of Google Calendar, /nexus/api/calendar, every 5 minutes)
+function heroTick() {
+  const d = new Date();
+  $("hero-time").textContent = clockTime(d);
+  $("hero-date").textContent = d.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" }).replace(/,/g, "");
+}
+heroTick();
+setInterval(heroTick, 5000);
+function heroWx() {
+  const w = window.nxsWx, b = $("hero-wx");
+  if (!w) return;
+  b.innerHTML = `${w.icon}<span class="hw-now">${w.temp}°</span><span class="hw-txt">${esc(w.sky)}<small>${w.lo}–${w.hi}°${w.rain ? `, ${w.rain}% rain` : ""}</small></span>`;
+  b.setAttribute("aria-label", `${w.temp} degrees, ${w.sky}. Today and the week`);
+  b.hidden = false;
+}
+document.addEventListener("nxs-weather", heroWx);
+$("hero-wx").addEventListener("click", () => window.nxsWx?.open());
+heroWx();
+
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+function calDay(t) {
+  const now = new Date(), tmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return sameDay(t, now) ? "Today" : sameDay(t, tmr) ? "Tomorrow" : t.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" }).replace(/,/g, "");
+}
+const calTime = (t) => t.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit", hour12: true }).replace(/\s/g, " ").replace(":00", "").toLowerCase();
+async function pollCal() {
+  if (document.hidden && $("cal-list").dataset.done) return;
+  try {
+    const r = await fetch("api/calendar", { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+    $("hero-cal").hidden = !d.enabled;
+    if (!d.enabled) return;
+    $("cal-list").dataset.done = "1";
+    let last = "";
+    const rows = d.events.slice(0, 5).map((e) => {
+      const s = new Date(e.start * 1000), end = new Date(e.end * 1000 - 1), now = new Date();
+      // an all-day event that's already started (a trip) shows as today's, with when it ends
+      const day = calDay(e.all_day && s < now ? now : s), show = day !== last ? day : "";
+      last = day;
+      const when = e.all_day ? "All day" : calTime(s);
+      const sub = [e.all_day && !sameDay(s, end) ? `until ${calDay(end).replace(/^(Today|Tomorrow)$/, (x) => x.toLowerCase())}` : "", e.where].filter(Boolean).join(", ");
+      return `<li><span class="c-day">${esc(show)}</span><span class="c-when">${esc(when)}</span>
+        <span class="c-what">${esc(e.title)}${sub ? `<small>${esc(sub)}</small>` : ""}</span></li>`;
+    });
+    $("cal-list").innerHTML = rows.length ? rows.join("") : `<li class="c-none">Nothing on this week.</li>`;
+    if (d.error && !rows.length) $("cal-list").innerHTML = `<li class="c-none">Google Calendar didn't answer. Trying again shortly.</li>`;
+  } catch {
+    if (!$("cal-list").dataset.done) { $("hero-cal").hidden = false; $("cal-list").innerHTML = `<li class="c-none">Couldn't load the calendar. Trying again shortly.</li>`; }
+  }
+}
+pollCal();
+setInterval(pollCal, 300000);
 
 // ---------- the dock's app dialogs: Sonarr, Radarr, qBittorrent (everything downloading) and Seerr open their recent
 // activity over the page, with a button to the full app. Other apps open straight away. Ctrl/⌘-click still opens the app.
@@ -816,22 +856,8 @@ async function pollNet() {
 }
 
 // ---------- hover cards: why a light is the colour it is
-const LAMP_HELP = {
-  Machines: "Machines Pulse hears from. Red: one stopped reporting.", Checks: "Pulse's health checks (backups, download queues).",
-  Downloads: "Downloads stuck in Sonarr or Radarr: fake or unimportable files.", Problems: "Other open problems Pulse found.",
-  Disks: "The fullest disk on any machine. Amber from 80%, red from 90%.", Approvals: "Willow jobs and Seerr requests waiting for your OK.",
-  Willow: "Willow's background jobs.", Claude: "Claude plan usage this week. Amber from 70%, red from 90%.",
-};
 function tipHtml(el) {
-  const lampName = el.dataset.lamp, nodeKey = el.dataset.node, tipKey = el.dataset.tip;
-  if (lampName) {
-    const l = view.lamps.find((x) => x.name === lampName);
-    if (!l) return "";
-    return `<div class="tip-head"><span class="led ${LED[l.level]}"></span><b>${esc(l.name)}</b><span class="chip chip-sm ${ledChip(LED[l.level])}">${esc(l.text)}</span></div>
-      <div class="tip-why">${esc(LAMP_HELP[l.name] || "")}</div>
-      ${l.items?.length ? `<ul class="tip-list">${l.items.map((i) => `<li class="${l.level}">${esc(i)}</li>`).join("")}</ul>` : ""}
-      <div class="tip-foot">Click to jump to it.</div>`;
-  }
+  const nodeKey = el.dataset.node, tipKey = el.dataset.tip;
   if (tipKey === "inet") {
     const w = view.map.wan, u = view.map.uplink;
     return `<div class="tip-head"><span class="led on"></span><b>Internet</b></div>
@@ -875,9 +901,9 @@ function tipHtml(el) {
 let tipTimer, tipFor = "";
 function hideTip() { clearTimeout(tipTimer); $("tip").hidden = true; tipFor = ""; }
 document.addEventListener("mouseover", (e) => {
-  const el = e.target.closest("[data-node], [data-lamp], [data-tip]");
+  const el = e.target.closest("[data-node], [data-tip]");
   if (!el || !view) { if (!e.target.closest("#tip")) hideTip(); return; }
-  const id = `${el.dataset.node || el.dataset.lamp || el.dataset.tip}|${el.dataset.open || ""}`;
+  const id = `${el.dataset.node || el.dataset.tip}|${el.dataset.open || ""}`;
   if (id === tipFor) return;
   hideTip();
   tipFor = id;
@@ -1279,7 +1305,7 @@ async function load() {
     view = await r.json();
     lastOk = Date.now();
     for (const h of view.map.hosts) for (const g of h.guests || []) if (!g.off && !hist.has(String(g.id))) remember(String(g.id), g.net);
-    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["machines", machines], ["lamps", lamps],
+    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["machines", machines],
                               ["willow", willow], ["needs", needs], ["warnings", warnings], ["todo", todo], ["foot", foot], ["tabs", pickTabs]]) {
       try { fn(view); } catch (err) { console.error(name, err); }
     }

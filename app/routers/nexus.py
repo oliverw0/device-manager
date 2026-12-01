@@ -6,6 +6,7 @@
   GET  /nexus/api/net                traffic per guest from Glances on pve (every 5 s)
   GET  /nexus/api/nav                the menu's badges: machines needing updates, open problems (static/shell.js, every 60 s)
   GET  /nexus/api/notices            the Overview's notifications: NEXUS's pushes, other ntfy topics, Sonarr/Radarr history
+  GET  /nexus/api/calendar           the Overview's calendar: the next week of Google Calendar (CALENDAR_ICS)
   GET  /nexus/api/app/<kind>         a dock dialog: sonarr, radarr or downloads (queue and the last day's history)
   GET  /nexus/api/pve                pve's own CPU, memory, drives and power, and 24 h of it a minute at a time (every 60 s)
   GET  /nexus/api/img/plex?thumb=…   a poster from Plex, through Tautulli
@@ -165,6 +166,15 @@ def notices_feed():
     from ..nexus import notices
     try:
         return _json(notices.notices())
+    except Exception as e:  # noqa: BLE001
+        return _fail(e)
+
+
+@router.get("/nexus/api/calendar")
+def calendar_feed():
+    from ..nexus import calendar
+    try:
+        return _json(calendar.demo() if settings.nexus_demo else calendar.upcoming())
     except Exception as e:  # noqa: BLE001
         return _fail(e)
 
