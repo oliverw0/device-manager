@@ -565,18 +565,17 @@ function wires() {
         const state = info?.led === "off" ? "down" : info?.net ? "" : lit ? "quiet" : "unknown";
         if (id === "pve") { // into the lane on pve's left edge; it carries on down to the bridge (below)
           const x = r.l + 14;
-          if (r.t - firstTop < 4) wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t}`, info?.net, state);
-          else { // under the row of other machines: down the gutter on the left, so it crosses none of them
-            const gx = Math.max(4, Math.min(...hosts.map((h) => R(h).l)) - 12);
-            wire(`M${b.cx} ${b.b} V${busY} H${gx} V${r.t - 10} H${x} V${r.t}`, info?.net, state);
-          }
+          // one straight drop into the top of its lane: the row of other machines is set in from pve's edge so the
+          // line runs down the gap on their left without crossing any of them
+          wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t}`, info?.net, state);
           port(x, r.t, lit);
         } else if (r.t - firstTop < 4) { // top row: straight down from the LAN bus
           const x = Math.max(r.l + 24, Math.min(r.r - 24, r.cx));
           wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t}`, info?.net, state);
           port(x, r.t, lit);
-        } else { // stacked under another host: a riser in the gap on its left, into its side
-          const x = Math.max(4, r.l - 12);
+        } else { // stacked under another host: off the same line pve's cable runs down (or a riser on its left), into its side
+          const pveCard = topo.querySelector(".hostcard.pve");
+          const x = pveCard && R(pveCard).l + 14 < r.l ? R(pveCard).l + 14 : Math.max(4, r.l - 12);
           wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t + 24} H${r.l}`, info?.net, state);
           port(r.l, r.t + 24, lit);
         }

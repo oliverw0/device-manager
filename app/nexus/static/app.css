@@ -544,7 +544,7 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 /* too narrow for mac-deb and the NAS beside pve (they wrap underneath): indent the machines so the LAN trunk runs in a
    gutter on their left and branches into each one's side, instead of running down their borders */
 .topo { container: topo / inline-size; }
-@container topo (max-width: 720px) { .tier-hosts { padding-left: 24px; } }
+@container topo (max-width: 720px) { .tier-hosts { padding-left: 0; } }
 @container (max-width: 600px) {
   .guests { grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 18px 10px; padding-top: 16px; }
   .gnode { padding: 6px 8px 5px; }
@@ -828,8 +828,9 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 /* ---------- the map reads top to bottom: the internet, the router under it, the LAN, then the machines hanging off it:
    mac-deb, the NAS and Bazzite in a row, and pve across the full width under them with its guests in a grid ---------- */
 .tier-top { flex-direction: column; gap: 30px; margin-bottom: 40px; }
-.tier-hosts { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 22px; padding-left: 24px; }
-.tier-hosts .side-hosts { order: -1; flex: none; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
+.tier-hosts { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 22px; padding-left: 0; }
+/* set in from pve's edge, so pve's cable drops straight down the gap on their left */
+.tier-hosts .side-hosts { order: -1; flex: none; min-width: 0; margin-left: 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
 .tier-hosts .hostcard.pve { flex: none; }
 .side-hosts .hostcard-head [data-rates] { padding-left: 0; }
 
