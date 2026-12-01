@@ -5,6 +5,8 @@
   GET  /nexus/api/search             devices, containers and stacks, for the search box
   GET  /nexus/api/net                traffic per guest from Glances on pve (every 5 s)
   GET  /nexus/api/nav                the menu's badges: machines needing updates, open problems (static/shell.js, every 60 s)
+  GET  /nexus/api/notices            the Overview's notifications: NEXUS's pushes, other ntfy topics, Sonarr/Radarr history
+  GET  /nexus/api/app/<kind>         a dock dialog: sonarr, radarr or downloads (queue and the last day's history)
   GET  /nexus/api/pve                pve's own CPU, memory, drives and power, and 24 h of it a minute at a time (every 60 s)
   GET  /nexus/api/img/plex?thumb=…   a poster from Plex, through Tautulli
   GET  /nexus/api/img/jf/<id>        a poster from Jellyfin
@@ -154,6 +156,26 @@ def pve(session: Session = Depends(get_session)):
     try:
         v = pve_metal(session)
         return _json(v) if v else _fail(RuntimeError(f"Pulse has no {PVE_DEVICE}"), 404)
+    except Exception as e:  # noqa: BLE001
+        return _fail(e)
+
+
+@router.get("/nexus/api/notices")
+def notices_feed():
+    from ..nexus import notices
+    try:
+        return _json(notices.notices())
+    except Exception as e:  # noqa: BLE001
+        return _fail(e)
+
+
+@router.get("/nexus/api/app/{kind}")
+def app_dialog(kind: str):
+    from ..nexus import notices
+    if kind not in ("sonarr", "radarr", "downloads"):
+        return _fail(RuntimeError("no such app"), 404)
+    try:
+        return _json(notices.app(kind))
     except Exception as e:  # noqa: BLE001
         return _fail(e)
 

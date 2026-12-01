@@ -660,8 +660,8 @@ button.jump:hover { border-color: var(--green-dim); }
 .sec-res { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
 .res-host { font: 600 10px var(--font-mono); letter-spacing: 0.12em; color: var(--muted); white-space: nowrap; }
 .metal { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.mrow { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 14px; min-height: 0; }
-.mrow + .mrow { border-top: 1px solid var(--border); padding-top: 10px; }
+.rrow { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 14px; min-height: 0; }
+.rrow + .rrow { border-top: 1px solid var(--border); padding-top: 10px; }
 .dial { display: flex; align-items: center; gap: 14px; min-height: 0; }
 /* the ring is as tall as its row (up to 130px) and square; its number scales with it */
 .d-ring { position: relative; height: 100%; max-height: 130px; aspect-ratio: 1; flex: none; container-type: size; cursor: default; }
@@ -697,10 +697,10 @@ button.jump:hover { border-color: var(--green-dim); }
 @media (min-width: 1361px) { .nexus[data-view="board"] .sec-willow { height: clamp(250px, 30vh, 340px); } }
 @media (max-width: 1360px) {
   .sec-res, .metal { flex: none; }
-  .mrow { height: 120px; }
+  .rrow { height: 120px; }
 }
 @media (max-width: 760px) {
-  .mrow { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .rrow { grid-template-columns: minmax(0, 1fr); height: auto; }
   .dial { height: 96px; }
   .mrow .ch { height: 110px; }
 }
@@ -833,4 +833,187 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 .tier-hosts .side-hosts { order: -1; flex: none; min-width: 0; margin-left: 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
 .tier-hosts .hostcard.pve { flex: none; }
 .side-hosts .hostcard-head [data-rates] { padding-left: 0; }
+
+/* ==========================================================================
+   The Overview: a Saab at night as the wallpaper (like a photo behind everything, out of focus), and liquid glass
+   in front of it: pve's three gauges, what needs you as markers, your apps, your to-do list and notifications.
+   ========================================================================== */
+.wallpaper { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s ease; overflow: hidden; }
+body[data-view="overview"] .wallpaper { opacity: 1; }
+body[data-view="overview"] .wallpaper svg { animation: wp-in 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.wallpaper svg { display: block; width: 100%; height: 100%; filter: blur(2.5px) saturate(1.15); transform-origin: 50% 70%; }
+@keyframes wp-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: scale(1.015); } }
+.wp-lights { animation: wp-lights 2.6s ease 0.5s both; }
+@keyframes wp-lights { from { opacity: 0; } to { opacity: 1; } }
+.wp-tick { stroke: #2f9a5a; fill: #2f9a5a; stroke-width: 3; opacity: 0.5; transition: opacity 1s ease, stroke 1s ease, fill 1s ease; }
+.wp-needle { stroke: #ff6a2b; stroke-width: 4; stroke-linecap: round; opacity: 0.75; }
+.wallpaper.keyon .wp-tick { stroke: #8bffb4; fill: #8bffb4; opacity: 1; }
+/* everything on the board sits in front of it */
+.nexus .board-tabs, .nexus .deck { position: relative; z-index: 1; }
+
+/* ---------- liquid glass ---------- */
+.glass, .sec.glass, .nexus .board-tabs, .needs-dlg, .app-dlg {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.07) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 24px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 26px 60px -26px rgba(0, 0, 0, 0.8);
+}
+.glass .sec-head h2 { color: #fff; }
+.glass .sub-head, .glass .sec-meta, .glass .muted { color: rgba(255, 255, 255, 0.62); }
+.glass .sub-head::after { background: rgba(255, 255, 255, 0.1); }
+.glass .item, .glass .warn-row, .glass .mcard, .glass .qlink { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); }
+.glass .qlink:hover, .glass .mcard:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); }
+.glass input { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.14); color: #fff; }
+/* the top bar, the tabs and the menu turn to glass over the wallpaper too */
+.nexus[data-view="overview"] .nxs-top { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none; }
+.nexus .nxs-ask, .nexus .nxs-brief:not(.has) {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05)); border-color: rgba(255, 255, 255, 0.18);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.nexus .nxs-side { background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)); border-color: rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 20px 50px -20px rgba(0, 0, 0, 0.8); }
+.nexus .board-tabs { border-radius: 24px; }
+.nexus .board-tabs a.active { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); color: #fff; }
+
+/* ---------- the layout: markers over the wallpaper, gauges, apps; your list and notifications on the right ---------- */
+.v-overview {
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas: "open side" "gauges side" "dock side";
+}
+.ov-open { grid-area: open; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.ov-gauges { grid-area: gauges; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.v-overview .dock { grid-area: dock; padding: 10px 14px; }
+.ov-side { grid-area: side; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1.25fr); gap: var(--gap); min-height: 0; }
+.v-overview #todo, .v-overview #notices, .v-overview #links, .v-overview #machines { grid-area: auto; } /* the previous layouts named these cards' slots */
+.v-overview .dock { grid-area: dock; }
+.sec.glass { padding: 16px 18px; }
+
+/* what needs you: glass markers floating on the wallpaper */
+.lamps-row { display: flex; flex-wrap: wrap; gap: 10px; margin: auto 0 4px; }
+.lamp {
+  display: inline-flex; align-items: center; gap: 9px; height: 42px; padding: 0 16px 0 14px; margin: 0; cursor: pointer;
+  border-radius: 21px; color: #fff; font: 600 13.5px var(--font-sans);
+}
+.lamp svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
+.lamp-t { font-weight: 400; color: rgba(255, 255, 255, 0.7); }
+.lamp-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--green); box-shadow: 0 0 10px rgba(55, 224, 106, 0.8); }
+.lamp.warn { border-color: rgba(255, 176, 56, 0.5); }
+.lamp.warn .lamp-dot { background: var(--amber); box-shadow: 0 0 10px rgba(255, 176, 56, 0.9); }
+.lamp.bad { border-color: rgba(255, 82, 48, 0.55); }
+.lamp.bad .lamp-dot { background: var(--red); box-shadow: 0 0 10px rgba(255, 82, 48, 0.9); }
+.lamp:hover { border-color: rgba(255, 255, 255, 0.35); }
+.lamp:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* the machines: a glass strip of lights along the top */
+.mstrip { display: flex; align-items: center; gap: 12px; padding: 8px 14px; min-width: 0; align-self: flex-start; max-width: 100%; border-radius: 20px; }
+.mstrip-h { flex: none; font-size: 13px; font-weight: 600; color: #fff; }
+.mstrip-h span { font-weight: 400; color: rgba(255, 255, 255, 0.6); margin-left: 4px; }
+.mstrip .mach { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.mstrip .mcard { padding: 4px 10px; gap: 7px; border-radius: 12px; }
+.mstrip .m-txt span, .mstrip .m-st { display: none; }
+.mstrip .m-txt b { font-size: 12.5px; font-weight: 500; color: #fff; }
+.mstrip .mcard.warn .m-txt b { color: var(--amber); }
+.mstrip .mcard.off .m-txt b { color: var(--red); }
+
+/* ---------- pve's gauges: a speedometer in each glass card ---------- */
+.gauge-card { padding: 8px 12px 2px; display: flex; min-width: 0; }
+.gauge-svg { width: 100%; height: clamp(150px, 23vh, 270px); display: block; }
+.cl-maj { stroke: #6ff0a0; stroke-width: 3; stroke-linecap: round; }
+.cl-min { stroke: #46c27a; stroke-width: 1.5; }
+.cl-num { fill: #8af5b2; font: 600 19px var(--font-sans); }
+.cl-label { fill: rgba(255, 255, 255, 0.72); font: 600 17px var(--font-sans); }
+.cl-red { fill: none; stroke: rgba(255, 82, 48, 0.6); stroke-width: 7; }
+.cl-mark, .cl-red { transition: opacity 1.2s ease; }
+.cl-read { fill: #fff; font: 600 38px var(--font-mono); }
+.cl-needle { transition: transform 0.8s cubic-bezier(0.3, 0.9, 0.3, 1); }
+.cl-needle path { stroke: #ff6a2b; stroke-width: 5; stroke-linecap: round; }
+.cl-needle path.cl-glow { stroke: rgba(255, 106, 43, 0.3); stroke-width: 13; } /* a soft halo, without an SVG filter (a flat line has no height for one) */
+.cl-hub { fill: #2a2e35; stroke: rgba(255, 255, 255, 0.25); stroke-width: 2; }
+/* night panel: the markings dim, the needle and readout stay lit; 80% and over lights amber, 90% red */
+.gauge-svg:not(.keyon) .cl-mark { opacity: 0.45; }
+.gauge-svg:not(.keyon) .cl-red { opacity: 0.4; }
+.cl-dial.warn .cl-mark, .cl-dial.bad .cl-mark { opacity: 1; }
+.cl-dial.warn .cl-maj, .cl-dial.warn .cl-min { stroke: var(--amber); }
+.cl-dial.warn .cl-num, .cl-dial.warn .cl-label, .cl-dial.warn .cl-read { fill: var(--amber); }
+.cl-dial.bad .cl-maj, .cl-dial.bad .cl-min { stroke: var(--red); }
+.cl-dial.bad .cl-num, .cl-dial.bad .cl-label, .cl-dial.bad .cl-read { fill: var(--red); }
+
+/* ---------- the dock: your apps in one row ---------- */
+.dock .qlinks { gap: 8px; }
+.dock .qgroup { background: transparent; border: 0; padding: 0; }
+.dock .qgroup .svc-group-head { margin-bottom: 6px; font-size: 11.5px; color: rgba(255, 255, 255, 0.6); }
+.dock .ql-nm { color: #fff; }
+
+/* ---------- notifications ---------- */
+.ntc { padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); min-width: 0; }
+.ntc:first-child { border-top: 0; padding-top: 2px; }
+.n-top { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.n-src { font-size: 11.5px; font-weight: 600; color: rgba(255, 255, 255, 0.6); }
+.dl-t .n-src { margin-right: 8px; }
+.n-at { margin-left: auto; font: 11px var(--font-mono); color: rgba(255, 255, 255, 0.45); white-space: nowrap; }
+.n-t { display: flex; align-items: baseline; gap: 7px; font-size: 13.5px; color: #fff; line-height: 1.35; }
+.n-d { margin-top: 2px; font-size: 12.5px; color: rgba(255, 255, 255, 0.62); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.n-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+.n-dot.warn { background: var(--amber); }
+.n-dot.bad { background: var(--red); }
+.notice-src { margin-top: 8px; font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+.notice-src:empty { display: none; }
+
+/* ---------- dialogs: glass over the dimmed page ---------- */
+.needs-dlg, .app-dlg { width: min(720px, calc(100vw - 32px)); max-height: min(80vh, 820px); padding: 0; color: var(--text); background-color: rgba(22, 25, 30, 0.7); }
+.needs-dlg::backdrop, .app-dlg::backdrop { background: rgba(4, 6, 10, 0.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.needs-dlg[open], .app-dlg[open] { display: flex; flex-direction: column; }
+#app-dlg-body { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.dlg-bar { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); flex: none; }
+.dlg-bar h2 { margin: 0; color: #fff; }
+.dlg-bar .count:empty { display: none; }
+.dlg-bar .count.attention { min-width: 18px; height: 18px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 9px;
+  background: var(--amber); color: var(--amber-ink); font: 700 11px var(--font-mono); }
+.dlg-bar .count.attention.bad { background: var(--red); color: #1c0904; }
+.needs-body, .app-body { padding: 14px 20px 20px; overflow-y: auto; min-height: 0; }
+.needs-body .item, .needs-body .warn-row { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1); }
+.app-body .sub-head:first-child, .app-body > .empty + .sub-head { margin-top: 0; }
+.dl-row { padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.dl-row:first-of-type { border-top: 0; }
+.dl-t { font-size: 13.5px; color: #fff; margin-bottom: 5px; }
+.dl-m { margin-top: 4px; font: 11px var(--font-mono); color: rgba(255, 255, 255, 0.6); }
+.dl-row .bar { height: 5px; background: rgba(255, 255, 255, 0.1); }
+.bar.warn > i { background: var(--amber); box-shadow: none; }
+.warn-line { color: var(--amber); }
+
+/* ---------- arriving: after the key-on test the glass slides in (not when the system asks for less motion) ---------- */
+.v-overview.intro .ov-side > *, .v-overview.intro .gauge-card, .v-overview.intro .dock, .v-overview.intro .ov-open > * { animation: ov-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.v-overview.intro .gauge-card:nth-child(1) { animation-delay: 0.9s; }
+.v-overview.intro .gauge-card:nth-child(2) { animation-delay: 1s; }
+.v-overview.intro .gauge-card:nth-child(3) { animation-delay: 1.1s; }
+.v-overview.intro .ov-side > :nth-child(1) { animation-delay: 1.2s; }
+.v-overview.intro .ov-side > :nth-child(2) { animation-delay: 1.3s; }
+.v-overview.intro .dock { animation-delay: 1.4s; }
+.v-overview.intro .ov-open > * { animation-delay: 1.5s; }
+@keyframes ov-in { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .cl-needle, .cl-mark, .wp-tick { transition: none; }
+  .v-overview.intro *, body[data-view="overview"] .wallpaper svg, .wp-lights { animation: none !important; }
+}
+
+/* ---------- laptop: the page scrolls ---------- */
+@media (max-width: 1360px) {
+  .v-overview { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); grid-template-rows: auto auto auto; grid-template-areas: "open side" "gauges side" "dock dock"; }
+  .ov-open { min-height: 200px; }
+  .ov-side { grid-template-rows: auto auto; }
+  .sec-notices .sec-body, .sec-todo .sec-body { max-height: 44vh; overflow-y: auto; }
+}
+/* ---------- phone: what needs you, the gauges, your list, notifications, apps ---------- */
+@media (max-width: 760px) {
+  .v-overview { grid-template-columns: minmax(0, 1fr); grid-template-areas: "open" "gauges" "side" "dock"; }
+  .ov-open { min-height: 0; }
+  .lamps-row { margin: 0; }
+  .lamp { height: 38px; padding: 0 12px; font-size: 12.5px; }
+  .lamp-t { display: none; }
+  .ov-gauges { gap: 8px; }
+  .gauge-card { padding: 4px 4px 0; }
+  .gauge-svg { height: 112px; }
+  .mstrip { flex-direction: column; align-items: flex-start; }
+  .needs-dlg, .app-dlg { width: 100vw; max-width: 100vw; max-height: 88vh; margin: auto 0 0; border-radius: 22px 22px 0 0; }
+}
 
