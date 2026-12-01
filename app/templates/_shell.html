@@ -10,6 +10,7 @@
 {%- endmacro %}
 {% set updates = apt_count() if apt_count is defined else 0 %}
 {% set problems = open_problem_count() if open_problem_count is defined else 0 %}
+<div class="wallpaper" id="wallpaper" aria-hidden="true"></div>
 <nav class="nxs-side" id="nxs-side" aria-label="NEXUS">
   <a class="nxs-brand" href="/nexus/" target="_self" aria-label="NEXUS"><img src="/static/favicon.svg?v={{ static_version }}" width="26" height="26" alt=""></a>
   <div class="nxs-items">

@@ -81,7 +81,7 @@ LAB = {
              {"id": 108, "name": "games", "sub": ".83",
               "services": [["Lobby", "https://lobby.wiles.au", "icons/lobby.svg"]]},
              {"id": 109, "name": "plex", "sub": ".50", "device": "plex-server", "tag": "PUBLIC",
-              "services": [["Plex", "https://plex.wiles.au/web", "plex"], ["Jellyfin", "https://jellyfin.wiles.au", "jellyfin"]]},
+              "services": [["Plex", "https://plex.wiles.au/web", "icons/plex.svg"], ["Jellyfin", "https://jellyfin.wiles.au", "jellyfin"]]},
              {"id": 110, "name": "frigate", "sub": ".22", "device": "frigate",
               "services": [["Frigate", "https://frigate.wiles.au", "frigate"]]},
              {"id": 114, "name": "servarr", "sub": ".226", "device": "servarr",

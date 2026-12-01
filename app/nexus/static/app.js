@@ -77,7 +77,7 @@ function checkDark(img) {
 }
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG" && e.target.dataset.slug) checkDark(e.target); }, true);
 // where something came from: the app's own icon and name in grey. Display only, so no signal colour.
-const SOURCES_ICON = { plex: ["plex", "Plex"], jellyfin: ["jellyfin", "Jellyfin"], WILLOW: ["icons/willow.png", "Willow"], PULSE: ["logo.svg", "Health"],
+const SOURCES_ICON = { plex: ["icons/plex.svg", "Plex"], jellyfin: ["jellyfin", "Jellyfin"], WILLOW: ["icons/willow.png", "Willow"], PULSE: ["logo.svg", "Health"],
                        SEERR: ["overseerr", "Seerr"], PROXMOX: ["proxmox", "Proxmox"], NEXUS: ["logo.svg", "NEXUS"], LIST: ["icons/willow.png", "Willow list"] };
 function srcTag(k) {
   const [ic, name] = SOURCES_ICON[k] || SOURCES_ICON[String(k).split(" ")[0]] || [null, k];
@@ -136,7 +136,8 @@ function route() {
   });
   scrollTo(0, 0);
 }
-addEventListener("hashchange", route);
+// switching tabs crossfades (the backdrop, menu and top bar stay put: static/shell.css), unless motion is turned down
+addEventListener("hashchange", () => (window.nxsTransition ? nxsTransition(route) : route()));
 route();
 // phones: swipe left or right across the page for the next or previous tab
 (() => {
@@ -337,54 +338,6 @@ new ResizeObserver(() => drawCharts()).observe($("charts"));
 pollPve();
 setInterval(pollPve, 60000);
 
-// ---------- the Overview's wallpaper: the view from a Saab's driving seat at night, out of focus behind everything. The
-// road's lights through the windscreen, the dash with its green-lit dials, the wheel's rim. It fades up on open with a
-// key-on flash of the dials, then settles to night panel. Drawn once; it shows no data (the gauges below do).
-function drawWallpaper() {
-  const el = $("wallpaper");
-  if (!el || el.firstChild) return;
-  let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-  let lights = "";
-  for (let i = 0; i < 46; i++) { // the road's lights, out of focus: street lamps (amber) and cars (white, red)
-    const x = 380 + rnd() * 840, y = 300 + rnd() * 70 - Math.abs(x - 800) * 0.05, r = 4 + rnd() * rnd() * 30;
-    const g = rnd() < 0.55 ? "wp-amber" : rnd() < 0.7 ? "wp-white" : "wp-red";
-    lights += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="url(#${g})" opacity="${(0.4 + rnd() * 0.6).toFixed(2)}"/>`;
-  }
-  let dials = "";
-  for (const [cx, cy, r] of [[620, 655, 96], [800, 630, 122], [980, 655, 96]]) {
-    dials += `<circle cx="${cx}" cy="${cy}" r="${r * 1.7}" fill="url(#wp-green)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="#06080a" stroke="#1c2a22" stroke-width="3"/>`;
-    for (let i = 0; i <= 20; i++) {
-      const a = (-225 + 270 * i / 20) * Math.PI / 180, r1 = r - 6, r2 = r - (i % 5 ? 14 : 24);
-      dials += `<line class="wp-tick" x1="${(cx + r1 * Math.cos(a)).toFixed(1)}" y1="${(cy + r1 * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy + r2 * Math.sin(a)).toFixed(1)}"/>`;
-    }
-    const n = (-200 + 50 * rnd()) * Math.PI / 180;
-    dials += `<line class="wp-needle" x1="${cx}" y1="${cy}" x2="${(cx + (r - 20) * Math.cos(n)).toFixed(1)}" y2="${(cy + (r - 20) * Math.sin(n)).toFixed(1)}"/><circle cx="${cx}" cy="${cy}" r="9" fill="#111417"/>`;
-  }
-  el.innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs>
-      <linearGradient id="wp-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03060f"/><stop offset=".3" stop-color="#0a1630"/><stop offset=".4" stop-color="#1a2b4a"/><stop offset=".47" stop-color="#2a2a3a"/><stop offset=".6" stop-color="#0a0c12"/></linearGradient>
-      <radialGradient id="wp-glow" cx="50%" cy="38%" r="45%"><stop offset="0" stop-color="#ff9a55" stop-opacity=".18"/><stop offset="1" stop-color="#ff9a55" stop-opacity="0"/></radialGradient>
-      <linearGradient id="wp-dash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161a20"/><stop offset="1" stop-color="#050608"/></linearGradient>
-      <radialGradient id="wp-green"><stop offset="0" stop-color="#37e06a" stop-opacity=".2"/><stop offset="1" stop-color="#37e06a" stop-opacity="0"/></radialGradient>
-      <radialGradient id="wp-amber"><stop offset="0" stop-color="#ffae5c" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a3c" stop-opacity="0"/></radialGradient>
-      <radialGradient id="wp-white"><stop offset="0" stop-color="#e4ecff" stop-opacity=".85"/><stop offset="1" stop-color="#b8c8ff" stop-opacity="0"/></radialGradient>
-      <radialGradient id="wp-red"><stop offset="0" stop-color="#ff4a3a" stop-opacity=".8"/><stop offset="1" stop-color="#ff4a3a" stop-opacity="0"/></radialGradient>
-    </defs>
-    <rect width="1600" height="900" fill="url(#wp-sky)"/>
-    <rect width="1600" height="560" fill="url(#wp-glow)"/>
-    <g class="wp-lights">${lights}</g>
-    <path d="M760 345 L540 560 M840 345 L1060 560" stroke="rgba(255,255,255,.05)" stroke-width="4"/>
-    <path d="M0 0 L250 0 L70 540 L0 580 Z M1600 0 L1350 0 L1530 540 L1600 580 Z" fill="#010203"/>
-    <path d="M0 530 Q800 400 1600 530 L1600 900 L0 900 Z" fill="url(#wp-dash)"/>
-    <path d="M0 530 Q800 400 1600 530" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="2"/>
-    <path d="M450 590 Q800 440 1150 590 L1135 616 Q800 480 465 616 Z" fill="#090b0e"/>
-    <g class="wp-dials">${dials}</g>
-    <rect x="1260" y="640" width="160" height="48" rx="7" fill="#06140b" stroke="rgba(55,224,106,.28)"/>
-    <rect class="wp-tick" x="1276" y="656" width="70" height="5" rx="2"/><rect class="wp-tick" x="1276" y="668" width="110" height="5" rx="2"/>
-    <path d="M540 905 Q800 600 1060 905" fill="none" stroke="#030405" stroke-width="54" stroke-linecap="round"/>
-  </svg>`;
-  if (!reduceMotion()) { el.classList.add("keyon"); setTimeout(() => el.classList.remove("keyon"), 1600); }
-}
-
 // ---------- pve's gauges (Overview): CPU, power at the wall and memory, each its own speedometer in a glass card:
 // green-lit markings, an orange needle. On the first open they do a key-on test: the needles sweep to full and back;
 // then night panel: the markings dim and the needle and readout stay lit (80% and over lights amber, 90% red).
@@ -394,7 +347,6 @@ for (const d of Object.values(DIALS)) Object.assign(d, { cx: 200, cy: 182, r: 15
 const ang = (f) => -225 + 270 * Math.max(0, Math.min(1, f)); // 0 at bottom left, full at bottom right, as on a car's dial
 const pt = (d, r, deg) => [d.cx + r * Math.cos(deg * Math.PI / 180), d.cy + r * Math.sin(deg * Math.PI / 180)];
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-drawWallpaper();
 function drawCluster() {
   const f = (n) => n.toFixed(1);
   for (const [k, d] of Object.entries(DIALS)) {
@@ -431,7 +383,9 @@ function cluster() {
   if (top !== CL.max) { CL.max = top; clusterNumbers("w", top); }
   const vals = { cpu: [v.online ? (v.cpu ?? 0) / 100 : 0, v.cpu, "%"], mem: [v.online ? (v.mem.pct ?? 0) / 100 : 0, v.mem.pct, "%"],
     w: [v.online && v.watts != null ? v.watts / top : 0, v.watts, " W"] };
+  let settled = false;
   const set = () => {
+    settled = true;
     for (const [k, [frac, raw, unit]] of Object.entries(vals)) {
       $(`cl-${k}-n`).style.transform = `rotate(${ang(frac)}deg)`;
       $(`cl-${k}-v`).textContent = raw == null || !v.online ? "–" : `${Math.round(raw)}${unit}`;
@@ -445,7 +399,8 @@ function cluster() {
   const svgs = document.querySelectorAll(".gauge-svg");
   svgs.forEach((g) => g.classList.add("keyon"));
   document.querySelector(".v-overview").classList.add("intro");
-  requestAnimationFrame(() => { for (const k of Object.keys(DIALS)) $(`cl-${k}-n`).style.transform = `rotate(${ang(1)}deg)`; });
+  // (a page in the background runs this frame late, after set(): then the needles stay where set() put them)
+  requestAnimationFrame(() => { if (!settled) for (const k of Object.keys(DIALS)) $(`cl-${k}-n`).style.transform = `rotate(${ang(1)}deg)`; });
   setTimeout(set, 850);
   setTimeout(() => svgs.forEach((g) => g.classList.remove("keyon")), 1500);
 }
@@ -538,20 +493,20 @@ function drawAppDlg(d) {
   $("app-dlg-body").innerHTML = head + `<div class="app-body">${body}</div>`;
 }
 
-// ---------- machines (Overview): every machine and guest, up or not, each opening its details dialog
+// ---------- machines (Overview): a summary in Proxmox's terms, the machines themselves, the VMs and the containers:
+// how many are on, and the names of any with a problem. The Lab (and Devices) have every one in full.
 function machines(v) {
-  const rows = [];
-  for (const h of v.map.hosts) {
-    rows.push({ key: `h:${h.id}`, n: h, sub: (h.sub || "").split(" · ").pop() });
-    for (const g of h.guests || []) if (!g.off) rows.push({ key: `g:${g.id}`, n: g, sub: `${g.kind || "LXC"} ${g.id}` });
-  }
-  const state = (n) => n.state === "down" ? ["off", "Not running"] : n.led === "off" ? ["off", "Offline"]
-    : n.led === "warn" ? ["warn", plural((n.issues || []).length || 1, "problem")] : n.led === "on" ? ["on", "Up"] : ["", "No monitor"];
-  $("mach").innerHTML = rows.map(({ key, n, sub }) => { const [cls, word] = state(n);
-    return `<button type="button" class="mcard ${cls}" data-node="${esc(key)}" aria-label="${esc(n.name)}: ${esc(word)}, details">
-      <span class="m-dot ${cls}"></span><span class="m-txt"><b>${esc(n.name)}</b><span>${esc(sub)}</span></span><span class="m-st">${esc(word)}</span></button>`; }).join("");
-  const up = rows.filter(({ n }) => n.led === "on" || n.led === "warn").length;
-  $("mach-meta").textContent = `${up} of ${rows.length} up`;
+  const hosts = v.map.hosts, guests = hosts.flatMap((h) => (h.guests || []).filter((g) => !g.off));
+  const down = (n) => n.state === "down" || n.led === "off", on = (n) => n.led === "on" || n.led === "warn";
+  const groups = [["Machines", hosts, "/devices"], ["VMs", guests.filter((g) => g.kind === "VM"), "#lab"], ["Containers", guests.filter((g) => g.kind !== "VM"), "#lab"]];
+  $("mach").innerHTML = groups.map(([label, list, href]) => {
+    const bad = list.filter(down), warn = list.filter((n) => !down(n) && n.led === "warn"), idle = list.filter((n) => !on(n) && !down(n));
+    const cls = bad.length ? "bad" : warn.length ? "warn" : "";
+    const words = [...bad.map((n) => `${n.name} is down`), ...warn.map((n) => `${n.name} has a problem`)];
+    const sub = words.length ? words.join(", ") : idle.length ? `${idle.map((n) => n.name).join(", ")} not reporting` : "All up";
+    return `<a class="mstat ${cls}" href="${href}" target="_self"><span class="ms-l">${label}</span>
+      <span class="ms-n">${list.filter(on).length}<span> of ${list.length} on</span></span><span class="ms-sub">${esc(sub)}</span></a>`;
+  }).join("");
 }
 
 // ---------- watching

@@ -38,6 +38,21 @@
     } catch { /* keeps the last counts */ }
   }
   window.nxsBadges = badges; // pages that change a count (an update finishing) refresh it straight away
+  // A change of page or tab, crossfaded where the browser can (static/shell.css keeps the backdrop, menu and top bar
+  // still). A transition waits for a drawn frame; if none comes (a hidden or throttled tab) it's skipped after 1.2 s,
+  // which still makes the change, so a click is never lost. Returns a promise of the change being made.
+  window.nxsTransition = (change) => new Promise((resolve, reject) => {
+    let done = false;
+    const once = () => { // the change happens exactly once, whichever gets there first
+      if (done) return;
+      done = true;
+      try { resolve(change()); } catch (e) { reject(e); }
+    };
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) { once(); return; }
+    const t = document.startViewTransition(once);
+    t.finished.catch(() => {});
+    setTimeout(() => { once(); t.skipTransition(); }, 1200); // a no-op when it already finished
+  });
 
   // ---------- the ask box
   const PAGES = [["NEXUS", "/nexus/", "Your overview"], ["Lab", "/nexus/#lab", "The network map, pve's graphs and every service"],
@@ -167,6 +182,41 @@
       rec.start();
     });
   }
+
+  // ---------- the backdrop on every page: the view from a Saab's driving seat at night, out of focus: the road's lights
+  // through the windscreen, the dash and its green display, the wheel's rim. It shows no data.
+  function drawWallpaper() {
+    const el = $("wallpaper");
+    if (!el || el.firstChild) return;
+    let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    let lights = "";
+    for (let i = 0; i < 46; i++) { // the road's lights, out of focus: street lamps (amber) and cars (white, red)
+      const x = 380 + rnd() * 840, y = 300 + rnd() * 70 - Math.abs(x - 800) * 0.05, r = 4 + rnd() * rnd() * 30;
+      const g = rnd() < 0.55 ? "wp-amber" : rnd() < 0.7 ? "wp-white" : "wp-red";
+      lights += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="url(#${g})" opacity="${(0.4 + rnd() * 0.6).toFixed(2)}"/>`;
+    }
+    el.innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs>
+        <linearGradient id="wp-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03060f"/><stop offset=".3" stop-color="#0a1630"/><stop offset=".4" stop-color="#1a2b4a"/><stop offset=".47" stop-color="#2a2a3a"/><stop offset=".6" stop-color="#0a0c12"/></linearGradient>
+        <radialGradient id="wp-glow" cx="50%" cy="38%" r="45%"><stop offset="0" stop-color="#ff9a55" stop-opacity=".18"/><stop offset="1" stop-color="#ff9a55" stop-opacity="0"/></radialGradient>
+        <linearGradient id="wp-dash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161a20"/><stop offset="1" stop-color="#050608"/></linearGradient>
+        <radialGradient id="wp-amber"><stop offset="0" stop-color="#ffae5c" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a3c" stop-opacity="0"/></radialGradient>
+        <radialGradient id="wp-white"><stop offset="0" stop-color="#e4ecff" stop-opacity=".85"/><stop offset="1" stop-color="#b8c8ff" stop-opacity="0"/></radialGradient>
+        <radialGradient id="wp-red"><stop offset="0" stop-color="#ff4a3a" stop-opacity=".8"/><stop offset="1" stop-color="#ff4a3a" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="1600" height="900" fill="url(#wp-sky)"/>
+      <rect width="1600" height="560" fill="url(#wp-glow)"/>
+      <g class="wp-lights">${lights}</g>
+      <path d="M760 345 L540 560 M840 345 L1060 560" stroke="rgba(255,255,255,.05)" stroke-width="4"/>
+      <path d="M0 0 L250 0 L70 540 L0 580 Z M1600 0 L1350 0 L1530 540 L1600 580 Z" fill="#010203"/>
+      <path d="M0 530 Q800 400 1600 530 L1600 900 L0 900 Z" fill="url(#wp-dash)"/>
+      <path d="M0 530 Q800 400 1600 530" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="2"/>
+      <rect x="1260" y="640" width="160" height="48" rx="7" fill="#06140b" stroke="rgba(55,224,106,.28)"/>
+      <rect class="wp-tick" x="1276" y="656" width="70" height="5" rx="2"/><rect class="wp-tick" x="1276" y="668" width="110" height="5" rx="2"/>
+      <path d="M540 905 Q800 600 1060 905" fill="none" stroke="#030405" stroke-width="54" stroke-linecap="round"/>
+    </svg>`;
+    try { if (!sessionStorage.getItem("nxs-wp")) { el.classList.add("wp-anim"); sessionStorage.setItem("nxs-wp", "1"); } } catch { /* private mode: no fade */ }
+  }
+  drawWallpaper();
 
   tick(); brief(); badges();
   setInterval(tick, 1000);

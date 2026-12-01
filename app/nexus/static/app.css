@@ -838,16 +838,6 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
    The Overview: a Saab at night as the wallpaper (like a photo behind everything, out of focus), and liquid glass
    in front of it: pve's three gauges, what needs you as markers, your apps, your to-do list and notifications.
    ========================================================================== */
-.wallpaper { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s ease; overflow: hidden; }
-body[data-view="overview"] .wallpaper { opacity: 1; }
-body[data-view="overview"] .wallpaper svg { animation: wp-in 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.wallpaper svg { display: block; width: 100%; height: 100%; filter: blur(2.5px) saturate(1.15); transform-origin: 50% 70%; }
-@keyframes wp-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: scale(1.015); } }
-.wp-lights { animation: wp-lights 2.6s ease 0.5s both; }
-@keyframes wp-lights { from { opacity: 0; } to { opacity: 1; } }
-.wp-tick { stroke: #2f9a5a; fill: #2f9a5a; stroke-width: 3; opacity: 0.5; transition: opacity 1s ease, stroke 1s ease, fill 1s ease; }
-.wp-needle { stroke: #ff6a2b; stroke-width: 4; stroke-linecap: round; opacity: 0.75; }
-.wallpaper.keyon .wp-tick { stroke: #8bffb4; fill: #8bffb4; opacity: 1; }
 /* everything on the board sits in front of it */
 .nexus .board-tabs, .nexus .deck { position: relative; z-index: 1; }
 
@@ -864,14 +854,6 @@ body[data-view="overview"] .wallpaper svg { animation: wp-in 1.6s cubic-bezier(0
 .glass .item, .glass .warn-row, .glass .mcard, .glass .qlink { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); }
 .glass .qlink:hover, .glass .mcard:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.22); }
 .glass input { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.14); color: #fff; }
-/* the top bar, the tabs and the menu turn to glass over the wallpaper too */
-.nexus[data-view="overview"] .nxs-top { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none; }
-.nexus .nxs-ask, .nexus .nxs-brief:not(.has) {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.05)); border-color: rgba(255, 255, 255, 0.18);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-}
-.nexus .nxs-side { background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)); border-color: rgba(255, 255, 255, 0.16);
-  -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 20px 50px -20px rgba(0, 0, 0, 0.8); }
 .nexus .board-tabs { border-radius: 24px; }
 .nexus .board-tabs a.active { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); color: #fff; }
 
@@ -1017,3 +999,17 @@ body[data-view="overview"] .wallpaper svg { animation: wp-in 1.6s cubic-bezier(0
   .needs-dlg, .app-dlg { width: 100vw; max-width: 100vw; max-height: 88vh; margin: auto 0 0; border-radius: 22px 22px 0 0; }
 }
 
+/* ---------- machines: a summary, the machines themselves, the VMs and the containers ---------- */
+.msum { align-self: flex-start; padding: 0; max-width: 100%; overflow: hidden; }
+.msum-row { display: grid; grid-template-columns: repeat(3, minmax(170px, auto)); }
+.mstat { display: flex; flex-direction: column; gap: 2px; padding: 12px 20px; min-width: 0; color: #fff; text-decoration: none; }
+.mstat + .mstat { border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.mstat:hover { background: rgba(255, 255, 255, 0.06); text-decoration: none; }
+.mstat:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+.ms-l { font-size: 12.5px; font-weight: 600; color: rgba(255, 255, 255, 0.65); }
+.ms-n { font: 600 26px var(--font-mono); color: #fff; line-height: 1.15; }
+.ms-n span { font: 400 13px var(--font-sans); color: rgba(255, 255, 255, 0.6); }
+.ms-sub { font-size: 12px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mstat.warn .ms-sub { color: var(--amber); }
+.mstat.bad .ms-sub { color: var(--red); }
+@media (max-width: 760px) { .msum { align-self: stretch; } .msum-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mstat { padding: 10px 12px; } .ms-n { font-size: 22px; } }

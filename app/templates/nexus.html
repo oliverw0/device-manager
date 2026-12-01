@@ -10,18 +10,20 @@
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icons/icon-180.png?v={{ static_version }}">
   <link rel="stylesheet" href="/static/tokens.css?v={{ static_version }}">
-  <link rel="stylesheet" href="bundle.css?v=81">
-  <link rel="stylesheet" href="app.css?v=81">
+  <link rel="stylesheet" href="bundle.css?v=83">
+  <link rel="stylesheet" href="app.css?v=83">
   <link rel="stylesheet" href="/static/weather.css?v={{ static_version }}">
   <link rel="stylesheet" href="/static/shell.css?v={{ static_version }}">
   <link rel="stylesheet" href="/static/look.css?v={{ static_version }}">
-  <script src="app.js?v=81" defer></script>
+  <script src="app.js?v=83" defer></script>
   <script src="/static/shell.js?v={{ static_version }}" defer></script>
   <script src="/static/weather.js?v={{ static_version }}" defer></script>
+  <!-- arriving from another NEXUS page crossfades (static/shell.css); if no frame gets drawn (a hidden or throttled tab) the
+       crossfade is dropped after 1.2 s so the page always shows -->
+  <script>addEventListener("pagereveal", (e) => { if (e.viewTransition) setTimeout(() => e.viewTransition.skipTransition(), 1200); });</script>
 </head>
 {# The board: NEXUS's own page (nexus/static/app.js and app.css), with the same menu and top bar as every page. #}
 <body class="nexus nxs" data-view="overview">
-<div class="wallpaper" id="wallpaper" aria-hidden="true"></div>
 {% include "_shell.html" %}
 
 <nav class="board-tabs" id="board-tabs" aria-label="NEXUS">
@@ -39,10 +41,7 @@
     <!-- what needs you, floating over the wallpaper like markers on a map: only the lamps that are on -->
     <div class="ov-open">
       <div class="lamps-row" id="lamps-row" role="group" aria-label="What needs you"></div>
-      <section class="glass mstrip" id="machines" aria-label="Machines">
-        <span class="mstrip-h">Machines <span id="mach-meta"></span></span>
-        <div class="mach" id="mach"></div>
-      </section>
+      <section class="glass msum" id="machines" aria-label="Machines, VMs and containers"><div class="msum-row" id="mach"></div></section>
     </div>
 
     <!-- pve's gauges, each its own speedometer -->

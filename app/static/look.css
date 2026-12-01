@@ -112,3 +112,26 @@ button, .btn, a.btn { border-radius: var(--radius); }
 .check-issues li { border-left: 0; padding-left: 16px; position: relative; }
 .check-issues li::before { content: ""; position: absolute; left: 2px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
 .check-issues li.sev-high::before { background: var(--red); }
+
+/* ---------- liquid glass on every page: the panels are see-through over the backdrop, frosted, with a bright top edge ---------- */
+:root {
+  --panel: rgba(26, 29, 35, 0.5); --panel-2: rgba(255, 255, 255, 0.06); --panel-hover: rgba(255, 255, 255, 0.09); --well: rgba(0, 0, 0, 0.26);
+  --border: rgba(255, 255, 255, 0.1); --border-strong: rgba(255, 255, 255, 0.16);
+  --glass: linear-gradient(135deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.07) 100%);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 26px 60px -26px rgba(0, 0, 0, 0.8);
+}
+.sec, .panel, .tile, .fleet-card, .pb-row, .st-banner, .mp-card, .container-item, .stack-item, .upd-card, .item {
+  background: var(--glass); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: var(--glass-edge);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
+}
+.sec, .panel, .fleet-card { border-radius: 22px; }
+.sec .item, .panel .item, .sec .tile, .panel .tile { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; background: rgba(255, 255, 255, 0.05); }
+.add-dialog, .confirm-dialog, .drawer, .nx-dialog, dialog {
+  background: rgba(22, 25, 30, 0.72); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: var(--glass-edge);
+}
+dialog::backdrop, .add-dialog::backdrop, .drawer::backdrop { background: rgba(4, 6, 10, 0.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.tip, .ch-tip, .menu-list, .nx-toast, .toast, .update-overlay > * {
+  background: rgba(22, 25, 30, 0.75); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); border-color: rgba(255, 255, 255, 0.16);
+}
+h1, .page-head h1 { color: #fff; }
