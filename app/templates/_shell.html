@@ -1,0 +1,41 @@
+{# The one menu and top bar every page uses: the board (nexus.html) and every management page (base.html).
+   Styles: static/shell.css. Behaviour (clock, status line, badges, the ask box): static/shell.js.
+   On a phone the menu becomes the bottom bar, the same items on every page. #}
+{% set p = request.url.path %}
+{% macro item(href, label, active, badge_id=None, badge=0, badge_title="") -%}
+  <a class="nxs-item{{ ' active' if active }}" href="{{ href }}" target="_self" aria-label="{{ label }}"{{ ' aria-current="page"' if active }}>
+    {{ caller() }}<span class="nxs-lbl">{{ label }}</span>
+    {%- if badge_id %}<span class="nxs-badge" id="{{ badge_id }}" title="{{ badge_title }}"{{ '' if badge else ' hidden' }}>{{ badge }}</span>{% endif %}
+  </a>
+{%- endmacro %}
+{% set updates = apt_count() if apt_count is defined else 0 %}
+{% set problems = open_problem_count() if open_problem_count is defined else 0 %}
+<nav class="nxs-side" id="nxs-side" aria-label="NEXUS">
+  <a class="nxs-brand" href="/nexus/" target="_self" aria-label="NEXUS"><img src="/static/favicon.svg?v={{ static_version }}" width="26" height="26" alt=""></a>
+  <div class="nxs-items">
+    {% call item("/nexus/", "NEXUS", p.startswith("/nexus")) %}<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.5"/><circle cx="4.5" cy="5" r="1.5"/><circle cx="19.5" cy="5" r="1.5"/><circle cx="4.5" cy="19" r="1.5"/><circle cx="19.5" cy="19" r="1.5"/><path d="M6 6.2l4.2 4.2M18 6.2l-4.2 4.2M6 17.8l4.2-4.2M18 17.8l-4.2-4.2"/></svg>{% endcall %}
+    {% call item("/devices", "Devices", p.startswith("/devices"), "nxs-b-updates", updates, "Machines with updates waiting") %}<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="6" rx="1"/><rect x="2" y="15" width="20" height="6" rx="1"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>{% endcall %}
+    {% call item("/health", "Health", p.startswith("/health") or p.startswith("/problems") or p.startswith("/alerts"), "nxs-b-problems", problems, "Open problems you haven't acknowledged") %}<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 12 6 12 9 4 15 20 18 12 22 12"/></svg>{% endcall %}
+    {% call item("/containers", "Containers", p.startswith("/containers")) %}<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v8a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8z"/><polyline points="3.3 7 12 12 20.7 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>{% endcall %}
+    {% call item("/stacks", "Stacks", p.startswith("/stacks")) %}<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>{% endcall %}
+  </div>
+  <div class="nxs-foot">
+    {% call item("/users", "Users", p.startswith("/users")) %}<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>{% endcall %}
+    <form method="post" action="/logout" target="_self">
+      <button type="submit" class="nxs-item" aria-label="Log out{% if request.session.get('username') %} {{ request.session.get('username') }}{% endif %}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span class="nxs-lbl">Log out</span></button>
+    </form>
+  </div>
+</nav>
+<header class="nxs-top" id="nxs-top">
+  <div class="nxs-clock"><span class="nxs-time" id="nxs-time">--:--</span><span class="nxs-date" id="nxs-date"></span></div>
+  <div class="hud-wx" hidden><span class="wx-now"></span><span class="wx-day"></span></div>
+  <div class="nxs-ask" id="nxs-ask">
+    <svg class="nxs-ask-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="nxs-q" type="text" placeholder="Search, or ask Willow" autocomplete="off" spellcheck="false" maxlength="2000"
+           role="combobox" aria-expanded="false" aria-controls="nxs-results" aria-autocomplete="list" aria-label="Search the lab, or ask Willow">
+    <button type="button" class="nxs-mic" id="nxs-mic" aria-label="Speak" hidden><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></button>
+    <kbd>/</kbd>
+    <ul class="nxs-results" id="nxs-results" role="listbox" aria-label="Results" hidden></ul>
+  </div>
+  <a class="nxs-brief" id="nxs-brief" href="/nexus/" target="_self"><span class="nxs-live" id="nxs-live" aria-hidden="true"></span><span id="nxs-brief-t">Checking</span></a>
+</header>

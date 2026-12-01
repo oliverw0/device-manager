@@ -4,6 +4,7 @@
   GET  /nexus/api/brief              {"issues": n}: the top bar's count on the other pages
   GET  /nexus/api/search             devices, containers and stacks, for the search box
   GET  /nexus/api/net                traffic per guest from Glances on pve (every 5 s)
+  GET  /nexus/api/nav                the menu's badges: machines needing updates, open problems (static/shell.js, every 60 s)
   GET  /nexus/api/pve                pve's own CPU, memory, drives and power, and 24 h of it a minute at a time (every 60 s)
   GET  /nexus/api/img/plex?thumb=…   a poster from Plex, through Tautulli
   GET  /nexus/api/img/jf/<id>        a poster from Jellyfin
@@ -157,6 +158,13 @@ def pve(session: Session = Depends(get_session)):
         return _fail(e)
 
 
+@router.get("/nexus/api/nav")
+def nav():
+    from .dashboard import apt_count
+    from .problems import open_count  # here, not at the top: problems loads the shared templates
+    return _json({"updates": apt_count(), "problems": open_count()})
+
+
 def _image(kind: str, ident: str) -> Response:
     if settings.nexus_demo:
         return Response(status_code=404)
@@ -184,7 +192,7 @@ def img_jf(ident: str):
 
 @router.get("/nexus/api/search")
 def search_index():
-    """What the search box can find beyond apps and the map's machines: every device, container and stack Pulse
+    """What the ask box (static/shell.js) can find: every app on the map, and every device, container and stack NEXUS
     knows, each with where it opens (a device's page, its Containers tab, the stack on the Stacks page)."""
     from sqlmodel import Session, select
 
@@ -204,7 +212,11 @@ def search_index():
                                                                   "running": 0, "total": 0})
             st["total"] += 1
             st["running"] += c["up"]
-    return _json({"devices": devices, "containers": containers, "stacks": list(stacks.values())})
+    apps = [{"name": "Router", "url": core.LAB["router"]["url"], "icon": core.LAB["router"]["icon"]}]
+    for h in core.LAB["hosts"]:
+        for place in [h, *h.get("guests", [])]:
+            apps += [{"name": n, "url": u, "icon": ic} for n, u, ic in place.get("services", [])]
+    return _json({"apps": apps, "devices": devices, "containers": containers, "stacks": list(stacks.values())})
 
 
 @router.get("/nexus/api/pending/{pid}")
@@ -259,10 +271,15 @@ async def chat(request: Request):
 
 
 @router.get("/nexus/{path:path}")
-def page(path: str):
-    """The page and its own files. Anything outside static/ is a 404."""
+def page(path: str, request: Request):
+    """The board (templates/nexus.html, so it shares the menu and top bar with every page) and its own files.
+    Anything else outside static/ is a 404."""
     if path.startswith("api/"):
         return JSONResponse({"error": "not found"}, status_code=404)
+    if path in ("", "index.html"):
+        from .dashboard import templates
+        return templates.TemplateResponse("nexus.html", {"request": request},
+                                          headers={"Cache-Control": "no-cache", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff"})
     f = (STATIC / (path or "index.html")).resolve()
     if STATIC not in f.parents or not f.is_file():
         return JSONResponse({"error": "not found"}, status_code=404)

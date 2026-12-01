@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101216">
+  <base target="_blank">
+  <title>NEXUS</title>
+  <link rel="icon" href="/static/favicon.svg?v={{ static_version }}" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icons/icon-180.png?v={{ static_version }}">
+  <link rel="stylesheet" href="/static/tokens.css?v={{ static_version }}">
+  <link rel="stylesheet" href="bundle.css?v=70">
+  <link rel="stylesheet" href="app.css?v=70">
+  <link rel="stylesheet" href="/static/weather.css?v={{ static_version }}">
+  <link rel="stylesheet" href="/static/shell.css?v={{ static_version }}">
+  <link rel="stylesheet" href="/static/look.css?v={{ static_version }}">
+  <script src="app.js?v=70" defer></script>
+  <script src="/static/shell.js?v={{ static_version }}" defer></script>
+  <script src="/static/weather.js?v={{ static_version }}" defer></script>
+</head>
+{# The board: NEXUS's own page (nexus/static/app.js and app.css), with the same menu and top bar as every page. #}
+<body class="nexus nxs" data-view="overview">
+{% include "_shell.html" %}
+
+<nav class="board-tabs" id="board-tabs" aria-label="NEXUS">
+  <a href="#overview" target="_self" data-v="overview">Overview</a>
+  <a href="#lab" target="_self" data-v="lab">Lab</a>
+  <a href="#media" target="_self" data-v="media">Media</a>
+  <a href="#willow" target="_self" data-v="willow">Willow</a>
+</nav>
+
+<div class="deck" id="deck">
+  <!-- Overview: the new tab page. What needs you, your list, what's up or down, and where you're going -->
+  <div class="view v-overview" data-v="overview">
+    <section class="sec sec-links" id="links" aria-labelledby="links-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="links-h">Links</h2><span class="sec-rule"></span><a class="sec-meta link" href="#lab" target="_self">All services</a></div>
+      <div class="qlinks" id="qlinks"></div>
+    </section>
+
+    <section class="sec sec-mach" id="machines" aria-labelledby="mach-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="mach-h">Machines</h2><span class="sec-rule"></span><span class="sec-meta" id="mach-meta"></span></div>
+      <div class="mach" id="mach"></div>
+    </section>
+
+    <section class="sec sec-pve" id="pve-tile" aria-labelledby="pve-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="pve-h">pve</h2><span class="sec-rule"></span><a class="sec-meta link" href="#lab" target="_self">Graphs</a></div>
+      <div class="pve-dials" id="pve-dials"></div>
+    </section>
+
+    <section class="sec sec-todo" id="todo" aria-labelledby="todo-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="todo-h">To-do</h2><span class="count" id="todo-meta"></span><span class="sec-rule"></span></div>
+      <div class="sec-body">
+        <form class="todo-add" id="todo-add" target="_self" autocomplete="off"><input id="todo-new" maxlength="200" placeholder="Add a to-do…" aria-label="Add a to-do"><button type="submit" class="btn">Add</button></form>
+        <div id="todo-list"></div>
+      </div>
+    </section>
+
+    <section class="sec sec-needs" id="needs" aria-labelledby="needs-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="needs-h">Needs you</h2><span class="count" id="needs-meta"></span><span class="sec-rule"></span></div>
+      <div class="sec-body">
+        <div id="needs-list" class="stack"></div>
+        <div id="warnings"><div class="sub-head" id="warn-head" hidden>Warnings</div><div id="warn-list"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Lab: the network map, pve's graphs and every service -->
+  <div class="view v-lab" data-v="lab">
+    <section class="sec sec-map" id="map" aria-labelledby="map-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="map-h">Network</h2><span class="sec-rule"></span><span class="sec-meta" id="map-meta"></span></div>
+      <div class="topo-fit" id="topo-fit"><div class="topo" id="topo">
+        <svg class="wires" id="wires" aria-hidden="true"></svg>
+        <div class="tier tier-top" id="tier-top"></div>
+        <div class="tier tier-hosts" id="tier-hosts"></div>
+      </div></div>
+      <div class="legend" aria-hidden="true">
+        <span><i class="lg lg-flow"></i>Traffic, faster = busier</span><span><i class="lg lg-up"></i>Link up</span><span><i class="lg lg-idle"></i>Not known</span>
+        <span><i class="led on"></i>Up</span><span><i class="led warn"></i>Has a problem</span><span><i class="led off"></i>Down</span><span><i class="led"></i>Off / no monitor</span>
+        <span><span class="gtag">PUBLIC</span>Reachable from the internet</span><span><span class="gtag">DOOR</span>Where it comes in</span>
+        <span class="lg-units">↓ to the machine · ↑ from it</span>
+      </div>
+    </section>
+    <section class="sec sec-res" id="resources" aria-labelledby="res-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="res-h">Resources</h2><span class="res-host">PVE</span>
+        <div class="head-tabs" id="res-range" role="tablist" aria-label="Time range">
+          <button type="button" data-h="1" role="tab" aria-selected="false">1H</button>
+          <button type="button" class="active" data-h="6" role="tab" aria-selected="true">6H</button>
+          <button type="button" data-h="24" role="tab" aria-selected="false">24H</button>
+        </div>
+        <span class="sec-rule"></span><span class="sec-meta" id="res-meta"></span></div>
+      <div class="metal" id="charts">
+        <div class="mrow"><div class="dial" id="d-cpu"></div><div class="ch"><svg id="ch-cpu" role="img" aria-label="pve CPU over time"></svg></div></div>
+        <div class="mrow"><div class="dial" id="d-mem"></div><div class="ch"><svg id="ch-mem" role="img" aria-label="pve memory over time"></svg></div></div>
+        <div class="mrow"><div class="dial" id="d-w"></div><div class="ch"><svg id="ch-w" role="img" aria-label="pve power over time"></svg></div></div>
+        <div class="ch-tip" id="ch-tip" hidden></div>
+      </div>
+    </section>
+    <section class="sec sec-services" id="services" aria-labelledby="svc-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="svc-h">Services</h2><span class="sec-rule"></span><span class="sec-meta" id="svc-meta"></span></div>
+      <div id="svc"></div>
+    </section>
+    <footer class="foot" id="foot"></footer>
+  </div>
+
+  <!-- Media: what's playing and requests, side by side -->
+  <div class="view v-media" data-v="media">
+    <section class="sec sec-watch" id="watching" aria-labelledby="watch-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="watch-h">Watching</h2><span class="count" id="watch-meta"></span><span class="sec-rule"></span></div>
+      <div class="sec-body">
+        <div id="now"></div>
+        <div class="sub-head">Recently watched</div>
+        <div id="history" class="media-list"></div>
+        <div class="pane-line pane-foot" id="watch-src"></div>
+      </div>
+    </section>
+    <section class="sec sec-reqs" id="requests" aria-labelledby="req-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="req-h">Requests</h2><span class="count" id="req-meta"></span><span class="sec-rule"></span></div>
+      <div class="sec-body">
+        <div class="seg" id="req-filter" role="tablist" aria-label="Filter requests">
+          <button type="button" class="on" data-f="all" role="tab" aria-selected="true">All</button>
+          <button type="button" data-f="active" role="tab" aria-selected="false">In progress</button>
+          <button type="button" data-f="available" role="tab" aria-selected="false">Ready</button>
+        </div>
+        <div id="reqs" class="media-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Willow: the whole conversation -->
+  <div class="view v-willow" data-v="willow">
+    <section class="sec sec-willow" id="willow" aria-labelledby="willow-h">
+      <div class="sec-head"><span class="sec-dot"></span><h2 id="willow-h">Willow</h2>
+        <div class="head-tabs" id="w-tabs" role="tablist" aria-label="Willow">
+          <button type="button" class="active" data-tab="talk" role="tab" aria-selected="true">Talk</button>
+          <button type="button" data-tab="history" role="tab" aria-selected="false">History <span class="count" id="hist-count"></span></button>
+        </div>
+        <span class="sec-rule"></span>
+        <button type="button" class="icon-btn sm" id="voice" aria-label="Read answers aloud" aria-pressed="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="on" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path class="off" d="m22 9-6 6m0-6 6 6"/></svg></button>
+        <a class="sec-meta link" href="https://willow.wiles.au">Open Willow</a></div>
+      <div class="willow-grid">
+        <div class="convo">
+          <div class="pane-talk" id="pane-talk">
+            <svg class="tree" id="w-tree" data-state="idle" viewBox="0 0 64 64" role="img" aria-label="Willow">
+              <path class="bough" d="M10 22 C 20 9, 44 9, 54 22"/>
+              <path class="strand" d="M14 19 V 34"/><path class="strand" d="M20 15.5 V 42"/><path class="strand" d="M26 13.6 V 50"/>
+              <path class="strand" d="M32 13 V 54"/><path class="strand" d="M38 13.6 V 47"/><path class="strand" d="M44 15.5 V 40"/><path class="strand" d="M50 19 V 31"/>
+            </svg>
+            <div class="talk-text" aria-live="polite">
+              <div class="w-state" id="w-state">READY</div>
+              <div class="w-heard" id="w-heard"></div>
+              <div class="w-say" id="w-say"></div>
+            </div>
+          </div>
+          <div class="pane-history" id="pane-history" hidden><div class="log" id="log"></div></div>
+          <form class="composer" id="composer" autocomplete="off">
+            <div class="quick" id="quick">
+              <button type="button" class="qchip">Is anything broken?</button>
+              <button type="button" class="qchip">What's on today?</button>
+              <button type="button" class="qchip">What's downloading?</button>
+              <button type="button" class="qchip">What's on my list?</button>
+            </div>
+            <div class="ask">
+              <input id="ask" type="text" placeholder="Ask Willow anything…" aria-label="Ask Willow" maxlength="2000">
+              <button class="icon-btn" type="button" id="mic" aria-label="Speak to Willow" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></button>
+              <button class="icon-btn primary" type="submit" id="send" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+            </div>
+          </form>
+        </div>
+        <div class="willow-side">
+          <div class="sub-head">Jobs</div>
+          <div id="jobs"></div>
+          <div class="sub-head">Claude plan</div>
+          <div id="usage"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="nx-toast" id="toast" role="status" hidden></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<dialog class="nx-dialog" id="dlg" aria-label="Machine details"><div id="dlg-body"></div></dialog>
+</body>
+</html>

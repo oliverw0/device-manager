@@ -1,0 +1,114 @@
+/* ===========================================================================
+   NEXUS's look (December 2026): Night Panel's colours, softer shapes.
+   Loaded last on every page (base.html and the board), so the board and the
+   management pages change together. Night Panel's own files stay as they are;
+   this sheet is where NEXUS differs:
+   - rounded corners: 14px cards, 8px controls (Night Panel is 2px)
+   - softer borders and a little depth instead of hard lines everywhere
+   - a plain dark background with a faint lift at the top, no diagonal hatch
+   - sentence-case text in the sans face; monospace kept for numbers
+   - colour still only where something needs you
+   =========================================================================== */
+
+:root {
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-card: 14px;
+  --radius-sheet: 16px;
+  --border: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.11);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 14px 34px -16px rgba(0, 0, 0, 0.6);
+  --focus-ring: 0 0 0 2px rgba(55, 224, 106, 0.45);
+}
+
+/* ---------- background: plain and dark, a faint lift at the top, no hatch ---------- */
+html, body { background: var(--bg-edge); }
+body { background-image: linear-gradient(180deg, #1b1e24 0, var(--bg) 340px, var(--bg-edge) 100%); background-attachment: fixed; }
+body::before, .np-pattern::before, body.np-pattern::before { content: none !important; display: none !important; }
+
+/* ---------- text: sentence case, normal spacing; the sans face for words, mono for numbers ---------- */
+body *:not(kbd) { text-transform: none !important; letter-spacing: normal !important; }
+h1, h2, h3, h4, .brand, .label, legend, th, .page-head h1, .panel h2, .sec-head h2, .dialog-head h2, .drawer-head h2, .dd-section h3,
+.sub-head, .svc-group-head, .g-lbl, .tile-label, .tl-day, .pb-gh, .st-gh, .term-title, .tip-head b, .dlg-title,
+.kv .k, .kv li .k, .kv-grid li .k, .fact-k, .fact .k, .ck-facts dt, .setup-list dt, .container-item .c-body dt,
+.form-grid label, .stacked-form label, .check-form label, .field, .back-link, .login-or, .nav-label, .metric-label, .g-label,
+button, .btn, a.btn, .head-tabs button, .head-tabs a, .seg button, .segmented button, .more, .show-more, .chip, .state, .status {
+  font-family: var(--font-sans) !important;
+}
+h1, .page-head h1 { font-size: 22px; font-weight: 650; color: var(--text-strong); }
+h2, .panel h2, .sec-head h2, .dialog-head h2, .drawer-head h2 { font-size: 15px; font-weight: 600; color: var(--text-strong); }
+h3, .dd-section h3 { font-size: 13px; font-weight: 600; color: var(--text); }
+.sub-head, .svc-group-head, .g-lbl, .label, legend, th, .tl-day, .pb-gh, .st-gh, .kv .k, .kv li .k, .kv-grid li .k, .fact-k, .fact .k,
+.ck-facts dt, .setup-list dt, .container-item .c-body dt, .metric-label, .g-label, .tile-label {
+  font-size: 12.5px; font-weight: 500;
+}
+button, .btn, a.btn { font-size: 13px; font-weight: 550; }
+.chip { font-size: 11.5px; font-weight: 550; }
+
+/* ---------- cards: rounded, soft edge, a little depth ---------- */
+.sec, .panel, .tile, .item, .qgroup, .hostcard, .node, .login-panel, .tabbed {
+  border-radius: var(--radius-card);
+  border-color: var(--border);
+}
+.sec, .panel { box-shadow: var(--shadow-card); }
+.add-dialog, .confirm-dialog, .nx-dialog, .dialog, .drawer, .pal-box, .update-overlay > * { border-radius: var(--radius-sheet); }
+.tip, .ch-tip, .toast, .nx-toast { border-radius: 12px; }
+.gnode, .qlink, .nowcard, .warn-row, .wjob, .msg { border-radius: 10px; }
+.bar, .bar > i, .bar > span { border-radius: 99px; }
+
+/* no coloured left borders: a tile's state is its number's colour */
+.tile, .tile.ok, .tile.bad, .tile.warn { border-left: 1px solid var(--border); }
+
+/* headings: no green square on every section; amber or red only when that section has a problem */
+.page-head h1::before { content: none; }
+.sec-dot { display: none; }
+.sec.has-warn .sec-dot, .sec.has-bad .sec-dot { display: inline-block; border-radius: 50%; }
+.sec-rule { background: transparent; }
+
+/* ---------- controls ---------- */
+input, select, textarea, .input { border-radius: var(--radius); }
+button, .btn, a.btn { border-radius: var(--radius); }
+.head-tabs, .seg, .segmented { border-radius: 10px; }
+.head-tabs button, .head-tabs a, .seg button, .segmented button { border-radius: 7px; font-size: 12.5px; font-weight: 500; }
+
+/* ---------- the frame: top bar, side menu, phone bar ---------- */
+.hud, .topbar { border-bottom-color: var(--border); }
+.sidebar { border-right-color: var(--border); }
+.tabbar, .sidebar { border-top-color: var(--border); }
+.nav-item { border-radius: 10px; }
+@media (max-width: 720px) { .tabbar .nav-item, .sidebar .nav-item { border-radius: 0; } }
+
+/* ---------- selected tabs are neutral, not green: colour stays for what needs you (a green tab with a red count
+   on it clashed). The count keeps amber, or red when something's down. ---------- */
+.head-tabs button.active, .head-tabs button[aria-selected="true"], .head-tabs a.active,
+.seg button.on, .segmented button.on, .segmented button[aria-selected="true"],
+.subtabs a.active, .device-tabs button.active {
+  background: var(--panel-2); color: var(--text-strong); border-color: transparent; box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.device-tabs button.active .tab-count, .subtabs a.active .tab-count { color: var(--text); }
+.head-tabs .count.attention { font-family: var(--font-mono); background: var(--amber); color: var(--amber-ink); }
+.head-tabs .count.attention.bad { background: var(--red); color: #1c0904; }
+
+/* ---------- status lights instead of pills (Devices cards): green alone when fine, light and a word when not ---------- */
+.fc-light { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); vertical-align: middle; }
+.fc-light.ok { background: var(--green); }
+.fc-light.warn { background: var(--amber); }
+.fc-light.bad { background: var(--red); }
+.fc-light-t { margin-left: 7px; font-size: 12.5px; color: var(--muted); vertical-align: middle; }
+.fc-light-t.warn { color: var(--amber); }
+.fc-light-t.bad { color: var(--red); }
+.fc-state { display: inline-flex; align-items: center; flex: none; }
+.fc-line-val { display: inline-flex; align-items: center; justify-content: flex-end; }
+
+/* ---------- no coloured left edges (leave-out list): severity is a small light at the start of the row instead ---------- */
+.pb-row, .mp-card, .mp-card:visited { border-left: 1px solid var(--border); }
+.pb-row > summary { position: relative; padding-left: 28px; }
+.pb-row > summary::before, .mp-card::before {
+  content: ""; position: absolute; left: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--sev, var(--faint));
+}
+.pb-row > summary::before { top: 50%; transform: translateY(-50%); }
+.mp-card { position: relative; padding-left: 30px; }
+.mp-card::before { top: 17px; }
+.check-issues li { border-left: 0; padding-left: 16px; position: relative; }
+.check-issues li::before { content: ""; position: absolute; left: 2px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.check-issues li.sev-high::before { background: var(--red); }

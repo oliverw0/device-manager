@@ -104,34 +104,54 @@ document.addEventListener("error", (e) => {
   if (img.dataset.letters !== undefined) img.replaceWith(Object.assign(document.createElement("span"), { className: "mono-ico", textContent: img.dataset.letters }));
 }, true);
 
-// ---------- HUD
-function tick() {
-  const d = new Date();
-  $("time").textContent = clockTime(d);
-  $("date").textContent = d.toLocaleDateString("en-AU", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).replace(/,/g, "");
-  $("live").classList.toggle("stale", Date.now() - lastOk > 95000);
-}
+// ---------- the top bar is the shared one (templates/_shell.html, static/shell.js); the board keeps its line current
 // The top bar is NEXUS, the time, the weather and one status line: everything that needs Oliver (approvals and
 // warnings) counted as issues. The detail is in For you.
 function hud(v) {
   const n = v.needs.length + v.warnings.length;
-  $("brief").textContent = n ? `${plural(n, "issue")} need${n === 1 ? "s" : ""} you` : "Nothing needs you";
-  $("brief").classList.toggle("has", n > 0);
+  const line = document.getElementById("nxs-brief-t");
+  if (line) {
+    line.textContent = n ? `${n} thing${n === 1 ? "" : "s"} need${n === 1 ? "s" : ""} you` : "Nothing needs you";
+    document.getElementById("nxs-brief").classList.toggle("has", n > 0);
+  }
   document.title = n ? `(${n}) NEXUS` : "NEXUS";
 }
 
 // The weather in the top bar, and its card, are /static/weather.js (shared with the other pages).
 
 // ---------- two screens: the board, and apps & media (the switch beside NEXUS in the top bar)
+const VIEWS = ["overview", "lab", "media", "willow"];
 function route() {
-  const view = location.hash === "#apps" ? "apps" : "board";
+  const h = location.hash.slice(1);
+  const view = VIEWS.includes(h) ? h : h === "apps" ? "lab" : "overview";
   document.body.dataset.view = view;
-  document.querySelectorAll("a[data-view]").forEach((a) => { a.classList.toggle("active", a.dataset.view === view); a.setAttribute("aria-current", a.dataset.view === view ? "page" : "false"); });
-  requestAnimationFrame(() => { if (view === "apps") { mapFitKey = ""; wires(); } else fitJobs(); });
+  document.querySelectorAll("#board-tabs a").forEach((a) => {
+    const on = a.dataset.v === view;
+    a.classList.toggle("active", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  requestAnimationFrame(() => {
+    if (view === "lab") { mapFitKey = ""; wires(); drawCharts(); }
+    if (view === "willow") fitJobs();
+  });
   scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
 route();
+// phones: swipe left or right across the page for the next or previous tab
+(() => {
+  let x0 = null, y0 = 0;
+  const deck = document.getElementById("deck");
+  deck.addEventListener("touchstart", (e) => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
+  deck.addEventListener("touchend", (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6 || e.target.closest(".topo, .ch, input, textarea")) return;
+    const i = VIEWS.indexOf(document.body.dataset.view) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < VIEWS.length) location.hash = `#${VIEWS[i]}`;
+  }, { passive: true });
+})();
 
 // ---------- services: grouped by what they're for
 const CATS = [
@@ -222,13 +242,21 @@ function metal() {
   const v = PVE.v;
   if (!v) return;
   const pct = (p) => p == null ? "–" : Math.round(p);
-  $("d-cpu").innerHTML = dial("cpu", "CPU", v.cpu == null ? null : v.cpu / 100, pct(v.cpu), "%", v.cores ? `${v.cores} threads` : "", level(Math.round(v.cpu ?? 0)));
-  $("d-mem").innerHTML = dial("mem", "Memory", v.mem.pct == null ? null : v.mem.pct / 100, pct(v.mem.pct), "%",
-    v.mem.total ? `${bytes(v.mem.used)} of ${bytes(v.mem.total)}` : "", level(Math.round(v.mem.pct ?? 0)));
   const peak = peakW(v);
-  $("d-w").innerHTML = dial("w", "Power", v.watts == null || !peak ? null : v.watts / peak, v.watts == null ? "–" : Math.round(v.watts), "W",
-    peak ? `peak ${Math.round(peak)} W · 24 h` : "not measured", "on");
-  $("res-meta").textContent = [v.online ? "" : "OFFLINE", v.uptime ? `UP ${Math.floor(v.uptime / 86400)} D` : ""].filter(Boolean).join(" · ");
+  const dials = {
+    cpu: dial("cpu", "CPU", v.cpu == null ? null : v.cpu / 100, pct(v.cpu), "%", v.cores ? `${v.cores} threads` : "", level(Math.round(v.cpu ?? 0))),
+    mem: dial("mem", "Memory", v.mem.pct == null ? null : v.mem.pct / 100, pct(v.mem.pct), "%",
+      v.mem.total ? `${bytes(v.mem.used)} of ${bytes(v.mem.total)}` : "", level(Math.round(v.mem.pct ?? 0))),
+    w: dial("w", "Power", v.watts == null || !peak ? null : v.watts / peak, v.watts == null ? "–" : Math.round(v.watts), "W",
+      peak ? `Peak ${Math.round(peak)} W today` : "Not measured", "on"),
+  };
+  $("d-cpu").innerHTML = dials.cpu;
+  $("d-mem").innerHTML = dials.mem;
+  $("d-w").innerHTML = dials.w;
+  $("pve-dials").innerHTML = ["cpu", "mem", "w"].map((k) => `<div class="pd">${dials[k]}</div>`).join("");
+  const up = v.uptime ? `Up ${Math.floor(v.uptime / 86400)} days` : "";
+  $("res-meta").textContent = v.online ? up : "Offline";
+  $("pve-tile").querySelector(".sec-meta").textContent = v.online ? "Graphs" : "Offline";
   drawCharts();
 }
 // the runs of readings to draw: split wherever a reading is missing or comes over 3x the usual spacing after the last
@@ -309,6 +337,22 @@ $("res-range").addEventListener("click", (e) => {
 new ResizeObserver(() => drawCharts()).observe($("charts"));
 pollPve();
 setInterval(pollPve, 60000);
+
+// ---------- machines (Overview): every machine and guest, up or not, each opening its details dialog
+function machines(v) {
+  const rows = [];
+  for (const h of v.map.hosts) {
+    rows.push({ key: `h:${h.id}`, n: h, sub: (h.sub || "").split(" · ").pop() });
+    for (const g of h.guests || []) if (!g.off) rows.push({ key: `g:${g.id}`, n: g, sub: `${g.kind || "LXC"} ${g.id}` });
+  }
+  const state = (n) => n.state === "down" ? ["off", "Not running"] : n.led === "off" ? ["off", "Offline"]
+    : n.led === "warn" ? ["warn", plural((n.issues || []).length || 1, "problem")] : n.led === "on" ? ["on", "Up"] : ["", "No monitor"];
+  $("mach").innerHTML = rows.map(({ key, n, sub }) => { const [cls, word] = state(n);
+    return `<button type="button" class="mcard ${cls}" data-node="${esc(key)}" aria-label="${esc(n.name)}: ${esc(word)}, details">
+      <span class="m-dot ${cls}"></span><span class="m-txt"><b>${esc(n.name)}</b><span>${esc(sub)}</span></span><span class="m-st">${esc(word)}</span></button>`; }).join("");
+  const up = rows.filter(({ n }) => n.led === "on" || n.led === "warn").length;
+  $("mach-meta").textContent = `${up} of ${rows.length} up`;
+}
 
 // ---------- watching
 function watching(v) {
@@ -745,7 +789,7 @@ function showMachine(key) {
 }
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-close]") || e.target === $("dlg")) { $("dlg").close(); return; }
-  const n = e.target.closest(".gnode[data-node], .hostcard-head[data-node]");
+  const n = e.target.closest(".gnode[data-node], .hostcard-head[data-node], .mcard[data-node]");
   if (n) showMachine(n.dataset.node);
 });
 document.addEventListener("keydown", (e) => {
@@ -1019,120 +1063,18 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-// ---------- the search palette: "/" slides the search bar to the middle of the screen, blurs the rest
-// and searches services and machines. Enter opens the highlighted one; with no match it searches Google.
-function filterServices() { /* the palette searches on its own; kept so services() can still call it */ }
-const pal = { open: false, items: [], sel: 0 };
-// Everything Pulse had a page for: devices, containers and stacks (from /nexus/api/search, fetched when the search
-// opens and kept a minute), and the pages themselves. They open in this tab; apps open in a new one.
-const PAGES = [["Health", "/health", "Problems, checks, the timeline"], ["Timeline", "/health/timeline", "What went wrong when"],
-  ["Sent alerts", "/health/sent", "Every push NEXUS sent"], ["Devices", "/devices", "Every machine with a client"],
-  ["Containers", "/containers", "Every container on every machine"], ["Stacks", "/stacks", "Compose stacks"],
-  ["Users", "/users", "Who can sign in"], ["Apps & media", "#apps", "Services, watching, requests"]];
-let searchIndex = null, searchAt = 0;
-async function loadSearch() {
-  if (searchIndex && Date.now() - searchAt < 60000) return;
-  try {
-    const r = await fetch("api/search", { cache: "no-store" });
-    if (r.ok) { searchIndex = await r.json(); searchAt = Date.now(); if (pal.open) drawPalette(); }
-  } catch { /* apps and machines still search */ }
-}
-function paletteItems(q) {
-  if (!view) return [];
-  q = q.trim().toLowerCase();
-  const svc = allServices(view).map((s) => ({ kind: "app", name: s.name, sub: s.where, icon: s.icon, led: s.led, url: s.url }));
-  const machines = [...NODES.values()].filter((n) => !n.off).map((n) => ({
-    kind: "machine", name: n.key.startsWith("g:") ? `${n.kind || "LXC"} ${n.id} ${n.name}` : n.name, sub: n.why || "",
-    icon: n.icon || null, led: n.led, key: n.key }));
-  const ix = searchIndex || { devices: [], containers: [], stacks: [] };
-  const pages = PAGES.map(([name, href, sub]) => ({ kind: "page", name, sub, href }));
-  const devs = ix.devices.map((d) => ({ kind: "device", name: d.name, sub: d.online ? "Device · online" : "Device · offline",
-    led: d.online ? "on" : "off", href: `/devices/${d.id}` }));
-  const ctrs = ix.containers.map((c) => ({ kind: "container", name: c.name, sub: `Container on ${c.device}${c.stack ? ` · ${c.stack}` : ""} · ${c.status}`,
-    led: c.up ? "on" : "off", href: `/devices/${c.device_id}#containers` }));
-  const stacks = ix.stacks.map((s) => ({ kind: "stack", name: s.name, sub: `Stack on ${s.device} · ${s.running} of ${s.total} running`,
-    led: s.running === s.total ? "on" : "warn", href: `/stacks#${encodeURIComponent(`stack-${s.device_id}-${s.name}`)}` }));
-  const all = [...svc, ...machines, ...pages, ...devs, ...stacks, ...ctrs];
-  if (!q) return svc.slice(0, 8);
-  const score = (it) => { const n = it.name.toLowerCase(), s = (it.sub || "").toLowerCase();
-    return n.startsWith(q) ? 0 : n.split(/\s+/).some((w) => w.startsWith(q)) ? 1 : n.includes(q) ? 2 : s.includes(q) ? 3 : 9; };
-  return all.map((it) => [score(it), it]).filter(([s]) => s < 9).sort((a, b) => a[0] - b[0]).slice(0, 10).map(([, it]) => it);
-}
-function drawPalette() {
-  const q = $("pal-input").value;
-  pal.items = paletteItems(q);
-  pal.sel = Math.min(pal.sel, Math.max(0, pal.items.length - 1));
-  $("pal-results").innerHTML = pal.items.map((it, i) =>
-    `<li class="pal-item${i === pal.sel ? " on" : ""}" data-i="${i}" role="option" aria-selected="${i === pal.sel}">
-      ${it.icon ? icon(it.icon, it.name) : `<span class="ico"><span class="mono-ico">${esc(it.name.split(" ")[1] || it.name[0])}</span></span>`}
-      <span class="txt"><span class="nm">${esc(it.name)}</span><span class="ad ellipsis">${esc(it.sub)}</span></span>
-      ${it.led ? `<span class="led ${it.led}"></span>` : ""}<span class="kind">${({ app: "OPEN ↗", machine: "MACHINE", page: "PAGE", device: "DEVICE", container: "CONTAINER", stack: "STACK" })[it.kind] || "OPEN"}</span></li>`).join("")
-    || (q.trim() ? `<li class="pal-none"><span class="g">G</span>Nothing in the lab matches. <b>Enter</b> searches Google for “${esc(q.trim())}”.</li>` : "");
-  $("pal-hint").innerHTML = pal.items.length ? "↑↓ CHOOSE · ↵ OPEN · ESC CLOSE" : "↵ SEARCH GOOGLE · ESC CLOSE";
-}
-// arriving from another page's search box (/nexus/?jump=1): open the search straight away
-if (new URLSearchParams(location.search).has("jump")) {
-  history.replaceState(null, "", location.pathname + location.hash);
-  setTimeout(() => openPalette(), 0);
-}
-function openPalette() {
-  if (pal.open) return;
-  pal.open = true;
-  hideTip();
-  const box = $("pal-box"), from = $("jump-btn").getBoundingClientRect();
-  $("palette").hidden = false;
-  $("pal-input").value = "";
-  pal.sel = 0;
-  drawPalette();
-  loadSearch();
-  $("pal-input").focus();
-  const to = box.getBoundingClientRect();
-  // slide from where the search bar sits in the header to the middle of the screen
-  const t = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / Math.max(to.height, 1)})`;
-  const ease = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-  box.animate([{ transform: t, opacity: 0.4, transformOrigin: "top left" }, { transform: "none", opacity: 1, transformOrigin: "top left" }], { duration: 260, easing: ease });
-  $("palette").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
-}
-async function closePalette() {
-  if (!pal.open) return;
-  pal.open = false;
-  const box = $("pal-box"), to = $("jump-btn").getBoundingClientRect(), from = box.getBoundingClientRect();
-  const t = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / Math.max(from.height, 1)})`;
-  const a = box.animate([{ transform: "none", opacity: 1, transformOrigin: "top left" }, { transform: t, opacity: 0.3, transformOrigin: "top left" }],
-    { duration: 200, easing: "cubic-bezier(0.4, 0, 0.6, 1)" });
-  $("palette").animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-in" });
-  // a hidden tab pauses animations, so don't wait on one forever
-  await Promise.race([a.finished.catch(() => {}), new Promise((r) => setTimeout(r, 260))]);
-  if (!pal.open) $("palette").hidden = true;
-}
-function choose(it) {
-  const q = $("pal-input").value.trim();
-  closePalette();
-  if (!it) { if (q) window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, "_blank", "noopener"); return; }
-  if (it.kind === "app") window.open(it.url, "_blank", "noopener");
-  else if (it.href?.startsWith("#")) location.hash = it.href;
-  else if (it.href) location.href = it.href;
-  else showMachine(it.key);
-}
-$("jump-btn").addEventListener("click", openPalette);
-$("pal-input").addEventListener("input", () => { pal.sel = 0; drawPalette(); });
-$("pal-input").addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { e.preventDefault(); closePalette(); }
-  else if (e.key === "ArrowDown") { e.preventDefault(); pal.sel = (pal.sel + 1) % Math.max(1, pal.items.length); drawPalette(); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); pal.sel = (pal.sel - 1 + pal.items.length) % Math.max(1, pal.items.length); drawPalette(); }
-  else if (e.key === "Enter") { e.preventDefault(); choose(pal.items[pal.sel]); }
-});
-$("pal-results").addEventListener("mousemove", (e) => {
-  const li = e.target.closest(".pal-item");
-  if (li && +li.dataset.i !== pal.sel) { pal.sel = +li.dataset.i; drawPalette(); }
-});
-$("pal-results").addEventListener("click", (e) => { const li = e.target.closest(".pal-item"); if (li) choose(pal.items[+li.dataset.i]); });
-$("palette").addEventListener("mousedown", (e) => { if (!e.target.closest("#pal-box")) closePalette(); }); // clicking off closes it
+// ---------- the ask box (static/shell.js): asking Willow from the board answers here; from another page the question
+// comes over in sessionStorage (never the address, so another site can't make Willow ask something)
+function filterServices() { /* kept so services() can still call it */ }
+document.addEventListener("nexus:ask", (e) => { e.preventDefault(); location.hash = "#willow"; ask(e.detail); });
+try {
+  const carried = sessionStorage.getItem("nexus-ask");
+  if (carried) { sessionStorage.removeItem("nexus-ask"); setTimeout(() => ask(carried), 0); }
+} catch { /* private mode */ }
 document.addEventListener("keydown", (e) => {
   const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
   if (typing || e.ctrlKey || e.metaKey || e.altKey || $("dlg").open) return;
-  if (e.key === "/") { e.preventDefault(); openPalette(); }
-  if (e.key === "a") { e.preventDefault(); $("ask").focus(); }
+  if (e.key === "a") { e.preventDefault(); location.hash = "#willow"; setTimeout(() => $("ask").focus(), 0); }
   if (e.key === "r") load();
 });
 
@@ -1175,21 +1117,19 @@ async function load() {
     view = await r.json();
     lastOk = Date.now();
     for (const h of view.map.hosts) for (const g of h.guests || []) if (!g.off && !hist.has(String(g.id))) remember(String(g.id), g.net);
-    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map],
+    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["machines", machines],
                               ["willow", willow], ["needs", needs], ["warnings", warnings], ["todo", todo], ["foot", foot], ["tabs", pickTabs]]) {
       try { fn(view); } catch (err) { console.error(name, err); }
     }
     document.querySelectorAll("img[data-slug]").forEach((i) => i.complete && i.naturalWidth && checkDark(i));
     applyNet({ uplink: view.map.uplink, guests: Object.fromEntries(view.map.hosts.flatMap((h) => h.guests || []).filter((g) => g.net).map((g) => [String(g.id), g.net])) });
   } catch (e) {
-    $("brief").textContent = `Couldn't load (${e.message}). Trying again shortly.`;
+    const line = document.getElementById("nxs-brief-t");
+    if (line) line.textContent = `Couldn't load the board (${e.message}). Trying again shortly.`;
   }
-  tick();
 }
 ["needs-list", "warn-list", "todo-list", "svc", "now", "history", "reqs"].forEach((id) => ($(id).innerHTML = '<div class="skeleton"></div>'));
-tick();
 load();
-setInterval(tick, 5000);
 setInterval(() => { if (!document.hidden) load(); }, 30000);
 setInterval(pollNet, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastOk > 25000) load(); });

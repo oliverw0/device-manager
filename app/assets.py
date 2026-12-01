@@ -11,7 +11,10 @@ from pathlib import Path
 def _compute() -> str:
     digest = hashlib.md5()
     base = Path("app/static")
-    for name in ("app.js", "style.css", "tokens.css", "skin.css", "shell.js", "weather.js", "weather.css", "favicon.svg", "icons/icon-180.png"):
+    # every file a page links with ?v=: one left off the list keeps its old copy in browsers (and in the phone app's
+    # service worker, which caches /static/ by full address) after a deploy
+    for name in ("app.js", "style.css", "tokens.css", "skin.css", "shell.js", "shell.css", "look.css", "weather.js", "weather.css",
+                 "favicon.svg", "icons/icon-180.png"):
         try:
             digest.update((base / name).read_bytes())
         except OSError:

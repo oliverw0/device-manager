@@ -213,6 +213,13 @@ const ICON_BOLT = '<svg viewBox="0 0 24 24" width="15" height="15" fill="current
 const ICON_OPEN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M8 7h9v9"/></svg>';
 
 // ip (Connectivity lines only) sits in its own column so the addresses line up.
+// A small status light instead of a pill: green on its own when all's well (the word is on hover), the light and a
+// short word when it isn't, so trouble reads at a glance and nothing else shouts.
+function statusLight(cls, text) {
+  return `<span class="fc-light ${cls}" role="img" aria-label="${escapeHtml(text)}" title="${escapeHtml(text)}"></span>` +
+    (cls === "ok" ? "" : `<span class="fc-light-t ${cls}">${escapeHtml(text)}</span>`);
+}
+
 function cardLine(icon, label, value, ip) {
   const addr = ip === undefined ? "" : `<span class="fc-ip">${escapeHtml(ip || "")}</span>`;
   return `<div class="fc-line${ip === undefined ? "" : " fc-line-ip"}"><span class="fc-line-ico">${icon}</span><span class="fc-line-label">${label}</span>${addr}<span class="fc-line-val">${value}</span></div>`;
@@ -259,7 +266,7 @@ function deviceCard(d) {
         <a class="fc-name" href="/devices/${d.id}" onclick="event.stopPropagation()">${escapeHtml(d.name)}</a>
         <span class="fc-sub">${escapeHtml(sub)}</span>
       </span>
-      <span class="chip ${offline ? "bad" : "ok"}" title="${escapeHtml(fmtAbsolute(d.last_seen_at))}">${offline ? "Offline" : "Online"}</span>
+      <span class="fc-state" title="Last report ${escapeHtml(fmtAbsolute(d.last_seen_at))}">${statusLight(offline ? "bad" : "ok", offline ? "Offline" : "Online")}</span>
     </div>
     <div class="fc-metrics">
       ${metricBlock("CPU", sys ? sys.cpu_percent : null, sys && sys.cpu_cores ? `${Math.round(sys.cpu_percent)}% of ${sys.cpu_cores} cores` : "")}
@@ -268,8 +275,8 @@ function deviceCard(d) {
     </div>
     <section class="fc-sec">
       <h3 class="fc-sec-head">Connectivity${connSummary}</h3>
-      ${cardLine(ICON_LAN, "LAN", `<span class="chip ${offline ? "bad" : "ok"}">${offline ? "Offline" : "Connected"}</span>`, ip)}
-      ${cardLine(`<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="${TS_PATH}"/></svg>`, "Tailscale", `<span class="chip ${tsCls}">${escapeHtml(tsTxt)}</span>`,
+      ${cardLine(ICON_LAN, "LAN", statusLight(offline ? "bad" : "ok", offline ? "Offline" : "Connected"), ip)}
+      ${cardLine(`<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="${TS_PATH}"/></svg>`, "Tailscale", statusLight(tsCls, tsTxt),
         ((ts && ts.ips) || []).find((a) => a.includes(".")) || "")}
     </section>
     ${work.length ? `<section class="fc-sec"><h3 class="fc-sec-head">Workloads</h3>${work.join("")}</section>` : ""}
@@ -308,13 +315,10 @@ function renderDeviceRows(devices) {
   renderFleet();
   renderClientBanner();
 
+  // the menu's Devices badge (static/shell.js) follows this page's own count
   const aptCount = devices.filter((d) => d.apt_needs_update).length;
-  const aptAlert = document.getElementById("apt-alert");
-  if (aptAlert) {
-    aptAlert.hidden = aptCount === 0;
-    const n = document.getElementById("apt-alert-count");
-    if (n) n.textContent = aptCount;
-  }
+  const aptBadge = document.getElementById("nxs-b-updates");
+  if (aptBadge) { aptBadge.textContent = aptCount; aptBadge.hidden = aptCount === 0; }
 }
 
 const vtuple = (v) => ((v || "1.0.0").match(/\d+/g) || []).slice(0, 3).map(Number);
@@ -1487,28 +1491,11 @@ function initSshProvisionCmd() {
     "/api/v1/ssh-pubkey >> ~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys";
 }
 
-function initNav() {
-  document.body.classList.toggle("nav-collapsed", localStorage.getItem("navCollapsed") !== "0");  // a slim rail unless opened
-  document.documentElement.classList.remove("nav-preload-collapsed");
-  const toggle = document.getElementById("nav-toggle");
-  if (toggle) toggle.addEventListener("click", () => {
-    const collapsed = document.body.classList.toggle("nav-collapsed");
-    localStorage.setItem("navCollapsed", collapsed ? "1" : "0");
-  });
-  const brand = document.querySelector(".sidebar .brand");   // collapsed, the logo opens the rail (the toggle's hidden)
-  if (brand) brand.addEventListener("click", (e) => {
-    if (!document.body.classList.contains("nav-collapsed") || !window.matchMedia("(min-width: 721px)").matches) return;
-    e.preventDefault();
-    document.body.classList.remove("nav-collapsed");
-    localStorage.setItem("navCollapsed", "0");
-  });
-}
-
 /* ---------- boosted navigation ----------
    The app is a plain MPA, so a normal link click reloads the page and destroys
    the live xterm + WebSocket. To keep the terminal pane alive while navigating,
    we intercept same-origin link clicks on desktop and swap only <main> + the
-   sidebar, leaving #terminal-pane untouched. Desktop only: on phones the
+   menu, leaving #terminal-pane and the top bar untouched. Desktop only: on phones the
    terminal is fullscreen and normal navigation is fine. Falls back to a real
    navigation on any hiccup (cross-origin, non-GET target, fetch error). */
 var PAGE_TIMERS = [];  // per-page intervals, cleared before each swap so they don't pile up
@@ -1540,9 +1527,10 @@ function boostTo(url, push) {
       PAGE_TIMERS = [];
 
       curMain.replaceWith(newMain);
-      const newNav = doc.querySelector("nav.sidebar");
-      const curNav = document.querySelector("nav.sidebar");
-      if (newNav && curNav) { curNav.replaceWith(newNav); initNav(); }
+      // the menu (templates/_shell.html), for which page is current and its badges
+      const newNav = doc.getElementById("nxs-side");
+      const curNav = document.getElementById("nxs-side");
+      if (newNav && curNav) curNav.replaceWith(newNav);
       document.title = doc.title;
 
       // Re-bind handlers that target the freshly swapped <main> content.
@@ -1581,7 +1569,6 @@ function initBoost() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  initNav();
   initBoost();
   resumeUpdates();
   const connectBtn = document.getElementById("term-connect");

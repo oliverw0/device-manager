@@ -649,9 +649,9 @@ button.jump:hover { border-color: var(--green-dim); }
 .qlink .ico { width: 34px; height: 34px; border: 0; background: transparent; }
 .qlink .ico img { width: 30px; height: 30px; }
 .ql-nm { max-width: 100%; min-height: 2.4em; font-size: 11.5px; line-height: 1.2; text-align: center; overflow: hidden;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; word-break: normal; hyphens: auto; }
 /* wide screens: each group's apps on one row, so the strip stays one tile high */
-@media (min-width: 1361px) { .qrow { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); } }
+@media (min-width: 1361px) { .qrow { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); } }
 .qlink:hover { border-color: var(--green-line); background: var(--panel-hover); color: var(--text-strong); text-decoration: none; transform: translateY(-1px); }
 .qlink:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .qlink .led { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; }
@@ -715,4 +715,111 @@ button.jump:hover { border-color: var(--green-dim); }
 }
 @media (max-width: 960px) {
   .nexus[data-view="apps"] .rail-left { grid-template-areas: "map" "svc" "media"; }
+}
+
+/* ==========================================================================
+   The board's four tabs (December 2026): Overview (the new tab page), Lab,
+   Media and Willow. One view shows at a time (body[data-view], set by route()
+   in app.js from the address: #overview, #lab, #media, #willow). On wide
+   screens a view fills the window and never scrolls; its cards scroll inside.
+   ========================================================================== */
+:root { --tabs-h: 58px; }
+.board-tabs {
+  display: flex; gap: 4px; width: max-content; height: 44px; margin: 14px auto 0; padding: 4px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow-card);
+}
+.board-tabs a { display: grid; place-items: center; padding: 0 20px; border-radius: 18px; color: var(--muted); font: 500 13.5px var(--font-sans); }
+.board-tabs a:hover { color: var(--text-strong); text-decoration: none; }
+.board-tabs a.active { background: var(--panel-2); color: var(--text-strong); box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+.nexus .deck {
+  display: flex; flex-direction: column; height: calc(100dvh - var(--hud-h) - var(--tabs-h)); padding: var(--gap);
+  grid-template-columns: none; grid-template-areas: none;
+}
+.view { display: none; flex: 1 1 auto; min-height: 0; gap: var(--gap); }
+body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-view="media"] .v-media, body[data-view="willow"] .v-willow { display: grid; }
+.view > .sec { margin: 0; min-width: 0; }
+/* a card whose list scrolls inside it */
+.sec-needs, .sec-todo, .sec-watch, .sec-reqs { display: flex; flex-direction: column; min-height: 0; }
+.sec-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; margin-right: -8px; padding-right: 8px; }
+.sec-head .count:empty { display: none; }
+.sec-head .count { font: 500 12px var(--font-mono); color: var(--muted); }
+.sec-head .count.attention { min-width: 18px; height: 18px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 9px;
+  background: var(--amber); color: var(--amber-ink); font: 700 11px var(--font-mono); }
+.sec-head .count.attention.bad { background: var(--red); color: #1c0904; }
+
+/* ---------- Overview: links, machines and pve on the left, your list beside them, what needs you down the right ---------- */
+.v-overview {
+  grid-template-columns: 320px minmax(0, 1fr) minmax(340px, 420px);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "links links needs" "mach mach needs" "pve todo needs";
+}
+.v-overview #links { grid-area: links; }
+.v-overview #machines { grid-area: mach; }
+.v-overview #pve-tile { grid-area: pve; }
+.v-overview #todo { grid-area: todo; }
+.v-overview #needs { grid-area: needs; }
+.mach { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }
+.mcard {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; margin: 0; text-align: left; cursor: pointer;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font: inherit;
+  transition: border-color 0.12s, background 0.12s;
+}
+.mcard:hover { background: var(--panel-hover); border-color: var(--border-strong); }
+.mcard:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.m-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
+.m-dot.on { background: var(--green); }
+.m-dot.warn { background: var(--amber); }
+.m-dot.off { background: var(--red); }
+.m-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.m-txt b { font-size: 13.5px; font-weight: 600; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-txt span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-st { flex: none; font-size: 12px; color: var(--muted); }
+.mcard.warn .m-st { color: var(--amber); }
+.mcard.off .m-st { color: var(--red); }
+.pve-dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pd { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; min-width: 0; }
+.pd .d-ring { height: 84px; max-height: none; }
+.pd .d-txt { min-width: 0; }
+.pd .g-sub { font-size: 11.5px; }
+
+/* ---------- Lab: the map and every service on the left, pve's dials and graphs on the right ---------- */
+.v-lab {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  grid-template-areas: "map res" "svc res" "foot foot";
+}
+.v-lab #map { grid-area: map; }
+.v-lab #resources { grid-area: res; }
+.v-lab #services { grid-area: svc; overflow-y: auto; min-height: 0; }
+.v-lab #foot { grid-area: foot; }
+.v-lab .sec-services .tile .ad { display: block; }
+.v-lab .sec-services .svc-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+
+/* ---------- Media: watching and requests side by side ---------- */
+.v-media { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+/* ---------- Willow: the whole conversation ---------- */
+.v-willow { grid-template-columns: minmax(0, 1fr); }
+.v-willow .sec-willow { height: auto; min-height: 0; }
+
+/* ---------- narrower: the page scrolls, cards keep their natural height ---------- */
+@media (max-width: 1360px) {
+  .nexus .deck { height: auto; }
+  .sec-body { overflow: visible; margin-right: 0; padding-right: 0; }
+  /* a long list of things that need you scrolls inside its card, so your to-do list stays close by */
+  .sec-needs .sec-body { max-height: 55vh; overflow-y: auto; }
+  .v-overview { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "needs needs" "links links" "mach mach" "pve todo"; }
+  .v-lab { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "map" "res" "svc" "foot"; }
+  .v-willow .sec-willow { min-height: 560px; }
+}
+@media (max-width: 960px) {
+  .v-media { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .board-tabs { width: auto; margin: 10px 12px 0; }
+  .board-tabs a { flex: 1; padding: 0 6px; }
+  .nexus .deck { padding: 10px; }
+  .v-overview { grid-template-columns: minmax(0, 1fr); grid-template-areas: "needs" "todo" "links" "mach" "pve"; }
+  .mach { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }

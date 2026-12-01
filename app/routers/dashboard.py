@@ -25,6 +25,16 @@ templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["static_version"] = STATIC_VERSION
 
 
+def apt_count() -> int:
+    """The menu's Devices badge (templates/_shell.html): machines with package updates waiting."""
+    from ..database import engine
+    with Session(engine) as s:
+        return len(s.exec(select(Device.id).where(Device.apt_needs_update == True)).all())  # noqa: E712
+
+
+templates.env.globals["apt_count"] = apt_count
+
+
 def _fmt_uptime(seconds) -> str:
     try:
         total = int(float(seconds))

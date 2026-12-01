@@ -4,7 +4,7 @@
    details) and 7 days tabs. Open-Meteo: free, no key, the same rough coordinates Willow uses. Every 20 minutes.
    Markup it needs in the top bar: <div class="hud-wx" hidden><span class="wx-now"></span><span class="wx-day"></span></div> */
 (function () {
-  const bar = document.querySelector(".hud .hud-wx");
+  const bar = document.querySelector(".hud-wx");
   if (!bar) return;
   const PLACE = { name: "Melbourne", lat: -37.81, lon: 144.96, tz: "Australia/Melbourne" };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -59,7 +59,7 @@
   function drawBar() {
     const c = data.current, d = data.daily, rain = d.precipitation_probability_max?.[0];
     bar.querySelector(".wx-now").innerHTML = `<b>${round(c.temperature_2m)}°</b> ${esc(SKY[c.weather_code] || "")}`;
-    bar.querySelector(".wx-day").textContent = `${round(d.temperature_2m_min[0])}–${round(d.temperature_2m_max[0])}°${rain ? ` · RAIN ${rain}%` : ""} · ${PLACE.name.toUpperCase()}`;
+    bar.querySelector(".wx-day").textContent = `${round(d.temperature_2m_min[0])}–${round(d.temperature_2m_max[0])}°${rain ? `, ${rain}% rain` : ""}, ${PLACE.name}`;
     bar.hidden = false;
   }
 
