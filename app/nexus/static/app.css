@@ -784,10 +784,11 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 .pd .g-sub { font-size: 11.5px; }
 
 /* ---------- Lab: the map and every service on the left, pve's dials and graphs on the right ---------- */
+/* the map gets the whole left side, tall rather than one long strip; pve's graphs and the services share the right */
 .v-lab {
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) auto;
-  grid-template-areas: "map res" "svc res" "foot foot";
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas: "map res" "map svc" "foot foot";
 }
 .v-lab #map { grid-area: map; }
 .v-lab #resources { grid-area: res; }
@@ -823,3 +824,12 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
   .v-overview { grid-template-columns: minmax(0, 1fr); grid-template-areas: "needs" "todo" "links" "mach" "pve"; }
   .mach { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
+
+/* ---------- the map reads top to bottom: the internet, the router under it, the LAN, then the machines hanging off it:
+   mac-deb, the NAS and Bazzite in a row, and pve across the full width under them with its guests in a grid ---------- */
+.tier-top { flex-direction: column; gap: 30px; margin-bottom: 40px; }
+.tier-hosts { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 22px; padding-left: 24px; }
+.tier-hosts .side-hosts { order: -1; flex: none; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
+.tier-hosts .hostcard.pve { flex: none; }
+.side-hosts .hostcard-head [data-rates] { padding-left: 0; }
+
