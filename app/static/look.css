@@ -99,3 +99,16 @@ button, .btn, a.btn { border-radius: var(--radius); }
 .fc-light-t.bad { color: var(--red); }
 .fc-state { display: inline-flex; align-items: center; flex: none; }
 .fc-line-val { display: inline-flex; align-items: center; justify-content: flex-end; }
+
+/* ---------- no coloured left edges (leave-out list): severity is a small light at the start of the row instead ---------- */
+.pb-row, .mp-card, .mp-card:visited { border-left: 1px solid var(--border); }
+.pb-row > summary { position: relative; padding-left: 28px; }
+.pb-row > summary::before, .mp-card::before {
+  content: ""; position: absolute; left: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--sev, var(--faint));
+}
+.pb-row > summary::before { top: 50%; transform: translateY(-50%); }
+.mp-card { position: relative; padding-left: 30px; }
+.mp-card::before { top: 17px; }
+.check-issues li { border-left: 0; padding-left: 16px; position: relative; }
+.check-issues li::before { content: ""; position: absolute; left: 2px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.check-issues li.sev-high::before { background: var(--red); }

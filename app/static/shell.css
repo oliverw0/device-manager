@@ -65,7 +65,9 @@ body.nxs { padding-left: var(--nav-w); }
 .nxs-brief:hover { color: var(--text-strong); text-decoration: none; border-color: var(--border-strong); }
 .nxs-brief.has { color: var(--amber); background: var(--amber-tint); border-color: var(--amber-line); }
 .nxs-live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
-.nxs-live.stale { background: var(--amber); }
+/* the dot matches the pill: green when nothing needs you, amber when something does, grey when NEXUS hasn't answered lately */
+.nxs-brief.has .nxs-live { background: var(--amber); }
+.nxs-live.stale, .nxs-brief.has .nxs-live.stale { background: var(--faint); }
 
 /* ---------- the ask box: search the lab, ask Willow, or search Google ---------- */
 .nxs-ask {

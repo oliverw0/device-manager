@@ -27,9 +27,14 @@
 {%- endmacro %}
 {% macro cpu_title(sys) -%}{%- if sys and sys.cpu_cores -%}{{ sys.cpu_percent|round|int }}% of {{ sys.cpu_cores }} cores{%- endif -%}{%- endmacro %}
 
+{# A small status light, not a pill: the light alone when all's well (the word is on hover), the light and the word
+   when not, so trouble reads at a glance and nothing else shouts. Styles: static/look.css (.fc-light). #}
+{% macro light(cls, word) -%}
+<span class="fc-light {{ cls }}" role="img" aria-label="{{ word }}" title="{{ word }}"></span>{% if cls != 'ok' %}<span class="fc-light-t {{ cls }}">{{ word }}</span>{% endif %}
+{%- endmacro %}
+
 {% macro status_chip(is_online) -%}
-{%- if is_online -%}<span class="chip ok"><span class="chip-dot"></span>Online</span>
-{%- else -%}<span class="chip bad"><span class="chip-dot"></span>Offline</span>{%- endif -%}
+<span class="fc-state">{{ light('ok' if is_online else 'bad', 'Online' if is_online else 'Offline') }}</span>
 {%- endmacro %}
 
 {# Bare glowing LED for compact device lists. #}
@@ -46,7 +51,11 @@
 {%- elif ts.connected -%}{% set st = 'online' %}{% set txt = 'Connected' %}
 {%- elif ts.backend_state in ('NeedsLogin', 'Stopped') -%}{% set st = 'alert' %}{% set txt = ts.backend_state %}
 {%- else -%}{% set st = 'down' %}{% set txt = ts.backend_state or 'Down' %}{%- endif -%}
-<span class="ts-logo ts-{{ st }}" title="Tailscale: {{ txt }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-label="Tailscale {{ txt }}"><path d="{{ TS_PATH }}"/></svg>{% if label %}<span class="ts-txt">{{ txt }}</span>{% endif %}</span>
+{%- if label -%}{# with its word (a device's Tailscale card): a status light, like everywhere else #}
+<span class="fc-state">{{ light({'online': 'ok', 'alert': 'warn', 'down': 'bad'}.get(st, 'neutral'), txt) }}</span>
+{%- else -%}
+<span class="ts-logo ts-{{ st }}" title="Tailscale: {{ txt }}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-label="Tailscale {{ txt }}"><path d="{{ TS_PATH }}"/></svg></span>
+{%- endif -%}
 {%- endmacro %}
 
 {# Orange "updates" chip. Shown only when the host flagged the device as stale.
@@ -63,10 +72,10 @@
 
 {# offline: the device's last report is stale, so containers are shown as down. #}
 {% macro container_status(status, offline=false) -%}
-{%- if offline -%}<span class="chip bad">down</span>
+{%- if offline -%}<span class="fc-state">{{ light('bad', 'Down') }}</span>
 {%- else -%}
 {%- set s = (status or '')|lower -%}
-<span class="chip {{ 'ok' if 'running' in s else 'bad' if 'exited' in s or 'dead' in s else 'warn' }}">{{ status or 'unknown' }}</span>
+<span class="fc-state">{{ light('ok' if 'running' in s else 'bad' if 'exited' in s or 'dead' in s else 'warn', (status or 'unknown')|capitalize) }}</span>
 {%- endif -%}
 {%- endmacro %}
 
