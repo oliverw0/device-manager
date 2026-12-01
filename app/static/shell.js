@@ -141,16 +141,63 @@
     else if (it.kind === "willow") askWillow(text);
     else go(it.href);
   }
-  q.addEventListener("focus", loadIndex);
+  // ---------- clicking the box lifts it to the middle of the screen, focused, the page blurred behind; Esc, a click
+  // outside or choosing something slides it home. It moves out of the top bar while it's up (the bar's blur and fade
+  // would hold it and clip its results); a placeholder keeps its place.
+  const box = $("nxs-ask"), ph = document.createElement("div"), scrim = document.createElement("div");
+  ph.className = "nxs-ask-ph";
+  scrim.className = "nxs-scrim";
+  scrim.hidden = true;
+  document.body.append(scrim);
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let lifted = false, moving = false;
+  function lift() {
+    if (lifted) return;
+    lifted = true;
+    const from = box.getBoundingClientRect();
+    ph.style.width = `${from.width}px`;
+    ph.style.height = `${from.height}px`;
+    moving = true;
+    box.replaceWith(ph);
+    document.body.append(box);
+    box.classList.add("lifted");
+    q.focus();
+    moving = false;
+    scrim.hidden = false;
+    if (still()) return;
+    const to = box.getBoundingClientRect();
+    box.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+      { transform: "none" }], { duration: 300, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" });
+  }
+  async function drop() {
+    if (!lifted) return;
+    lifted = false;
+    close();
+    if (!still()) {
+      const from = box.getBoundingClientRect(), to = ph.getBoundingClientRect();
+      const a = box.animate([{ transform: "none" }, { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width}, ${to.height / from.height})` }],
+        { duration: 220, easing: "cubic-bezier(0.4, 0, 0.6, 1)" });
+      scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-in" });
+      await Promise.race([a.finished.catch(() => {}), new Promise((r) => setTimeout(r, 260))]); // a background tab pauses animations
+    }
+    if (lifted) return; // lifted again meanwhile
+    box.classList.remove("lifted");
+    ph.replaceWith(box);
+    scrim.hidden = true;
+  }
+  scrim.addEventListener("mousedown", (e) => { e.preventDefault(); q.blur(); });
+
+  q.addEventListener("focus", () => { loadIndex(); lift(); });
   q.addEventListener("input", refresh);
   q.addEventListener("keydown", (e) => {
     const n = st.items.length;
-    if (e.key === "Escape") { e.preventDefault(); if (!list.hidden) close(); else { q.value = ""; q.blur(); } }
+    if (e.key === "Escape") { e.preventDefault(); if (!list.hidden && q.value) close(); else { q.value = ""; q.blur(); } }
     else if (e.key === "ArrowDown" && n) { e.preventDefault(); st.sel = (st.sel + 1) % n; draw(); }
     else if (e.key === "ArrowUp" && n) { e.preventDefault(); st.sel = (st.sel - 1 + n) % n; draw(); }
     else if (e.key === "Enter") { e.preventDefault(); choose(st.items[st.sel]); }
   });
-  q.addEventListener("blur", () => setTimeout(close, 120));
+  q.addEventListener("blur", () => setTimeout(() => { if (!moving && document.activeElement !== q) drop(); }, 120));
   list.addEventListener("mousedown", (e) => e.preventDefault()); // keep the box focused while choosing
   list.addEventListener("mousemove", (e) => { const li = e.target.closest(".nxs-res"); if (li && +li.dataset.i !== st.sel) { st.sel = +li.dataset.i; draw(); } });
   list.addEventListener("click", (e) => { const li = e.target.closest(".nxs-res"); if (li) choose(st.items[+li.dataset.i]); });
@@ -183,40 +230,8 @@
     });
   }
 
-  // ---------- the backdrop on every page: the view from a Saab's driving seat at night, out of focus: the road's lights
-  // through the windscreen, the dash and its green display, the wheel's rim. It shows no data.
-  function drawWallpaper() {
-    const el = $("wallpaper");
-    if (!el || el.firstChild) return;
-    let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-    let lights = "";
-    for (let i = 0; i < 46; i++) { // the road's lights, out of focus: street lamps (amber) and cars (white, red)
-      const x = 380 + rnd() * 840, y = 300 + rnd() * 70 - Math.abs(x - 800) * 0.05, r = 4 + rnd() * rnd() * 30;
-      const g = rnd() < 0.55 ? "wp-amber" : rnd() < 0.7 ? "wp-white" : "wp-red";
-      lights += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="url(#${g})" opacity="${(0.4 + rnd() * 0.6).toFixed(2)}"/>`;
-    }
-    el.innerHTML = `<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs>
-        <linearGradient id="wp-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03060f"/><stop offset=".3" stop-color="#0a1630"/><stop offset=".4" stop-color="#1a2b4a"/><stop offset=".47" stop-color="#2a2a3a"/><stop offset=".6" stop-color="#0a0c12"/></linearGradient>
-        <radialGradient id="wp-glow" cx="50%" cy="38%" r="45%"><stop offset="0" stop-color="#ff9a55" stop-opacity=".18"/><stop offset="1" stop-color="#ff9a55" stop-opacity="0"/></radialGradient>
-        <linearGradient id="wp-dash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#161a20"/><stop offset="1" stop-color="#050608"/></linearGradient>
-        <radialGradient id="wp-amber"><stop offset="0" stop-color="#ffae5c" stop-opacity=".9"/><stop offset="1" stop-color="#ff8a3c" stop-opacity="0"/></radialGradient>
-        <radialGradient id="wp-white"><stop offset="0" stop-color="#e4ecff" stop-opacity=".85"/><stop offset="1" stop-color="#b8c8ff" stop-opacity="0"/></radialGradient>
-        <radialGradient id="wp-red"><stop offset="0" stop-color="#ff4a3a" stop-opacity=".8"/><stop offset="1" stop-color="#ff4a3a" stop-opacity="0"/></radialGradient>
-      </defs>
-      <rect width="1600" height="900" fill="url(#wp-sky)"/>
-      <rect width="1600" height="560" fill="url(#wp-glow)"/>
-      <g class="wp-lights">${lights}</g>
-      <path d="M760 345 L540 560 M840 345 L1060 560" stroke="rgba(255,255,255,.05)" stroke-width="4"/>
-      <path d="M0 0 L250 0 L70 540 L0 580 Z M1600 0 L1350 0 L1530 540 L1600 580 Z" fill="#010203"/>
-      <path d="M0 530 Q800 400 1600 530 L1600 900 L0 900 Z" fill="url(#wp-dash)"/>
-      <path d="M0 530 Q800 400 1600 530" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="2"/>
-      <rect x="1260" y="640" width="160" height="48" rx="7" fill="#06140b" stroke="rgba(55,224,106,.28)"/>
-      <rect class="wp-tick" x="1276" y="656" width="70" height="5" rx="2"/><rect class="wp-tick" x="1276" y="668" width="110" height="5" rx="2"/>
-      <path d="M540 905 Q800 600 1060 905" fill="none" stroke="#030405" stroke-width="54" stroke-linecap="round"/>
-    </svg>`;
-    try { if (!sessionStorage.getItem("nxs-wp")) { el.classList.add("wp-anim"); sessionStorage.setItem("nxs-wp", "1"); } } catch { /* private mode: no fade */ }
-  }
-  drawWallpaper();
+  // ---------- the backdrop on every page is a photo (static/shell.css): the first page of a visit opens on it
+  try { if (!sessionStorage.getItem("nxs-wp")) { $("wallpaper")?.classList.add("wp-anim"); sessionStorage.setItem("nxs-wp", "1"); } } catch { /* private mode: no opening */ }
 
   tick(); brief(); badges();
   setInterval(tick, 1000);

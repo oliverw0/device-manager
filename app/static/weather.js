@@ -61,6 +61,9 @@
     bar.querySelector(".wx-now").innerHTML = `<b>${round(c.temperature_2m)}°</b> ${esc(SKY[c.weather_code] || "")}`;
     bar.querySelector(".wx-day").textContent = `${round(d.temperature_2m_min[0])}–${round(d.temperature_2m_max[0])}°${rain ? `, ${rain}% rain` : ""}, ${PLACE.name}`;
     bar.hidden = false;
+    window.nxsWx = { temp: round(c.temperature_2m), sky: SKY[c.weather_code] || "", lo: round(d.temperature_2m_min[0]), hi: round(d.temperature_2m_max[0]),
+                     rain, place: PLACE.name, icon: icon(c.weather_code, c.is_day === 1, 34), open: () => bar.click() };
+    document.dispatchEvent(new CustomEvent("nxs-weather"));
   }
 
   // ---------- the card

@@ -835,7 +835,7 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 .side-hosts .hostcard-head [data-rates] { padding-left: 0; }
 
 /* ==========================================================================
-   The Overview: a Saab at night as the wallpaper (like a photo behind everything, out of focus), and liquid glass
+   The Overview: the night road as the wallpaper (a photo behind everything, out of focus), and liquid glass
    in front of it: pve's three gauges, what needs you as markers, your apps, your to-do list and notifications.
    ========================================================================== */
 /* everything on the board sits in front of it */
@@ -869,22 +869,6 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 .v-overview #todo, .v-overview #notices, .v-overview #links, .v-overview #machines { grid-area: auto; } /* the previous layouts named these cards' slots */
 .v-overview .dock { grid-area: dock; }
 .sec.glass { padding: 16px 18px; }
-
-/* what needs you: glass markers floating on the wallpaper */
-.lamps-row { display: flex; flex-wrap: wrap; gap: 10px; margin: auto 0 4px; }
-.lamp {
-  display: inline-flex; align-items: center; gap: 9px; height: 42px; padding: 0 16px 0 14px; margin: 0; cursor: pointer;
-  border-radius: 21px; color: #fff; font: 600 13.5px var(--font-sans);
-}
-.lamp svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
-.lamp-t { font-weight: 400; color: rgba(255, 255, 255, 0.7); }
-.lamp-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--green); box-shadow: 0 0 10px rgba(55, 224, 106, 0.8); }
-.lamp.warn { border-color: rgba(255, 176, 56, 0.5); }
-.lamp.warn .lamp-dot { background: var(--amber); box-shadow: 0 0 10px rgba(255, 176, 56, 0.9); }
-.lamp.bad { border-color: rgba(255, 82, 48, 0.55); }
-.lamp.bad .lamp-dot { background: var(--red); box-shadow: 0 0 10px rgba(255, 82, 48, 0.9); }
-.lamp:hover { border-color: rgba(255, 255, 255, 0.35); }
-.lamp:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* the machines: a glass strip of lights along the top */
 .mstrip { display: flex; align-items: center; gap: 12px; padding: 8px 14px; min-width: 0; align-self: flex-start; max-width: 100%; border-radius: 20px; }
@@ -974,8 +958,8 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 .v-overview.intro .ov-open > * { animation-delay: 1.5s; }
 @keyframes ov-in { from { opacity: 0; transform: translateY(16px) scale(0.985); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .cl-needle, .cl-mark, .wp-tick { transition: none; }
-  .v-overview.intro *, body[data-view="overview"] .wallpaper svg, .wp-lights { animation: none !important; }
+  .cl-needle, .cl-mark { transition: none; }
+  .v-overview.intro * { animation: none !important; }
 }
 
 /* ---------- laptop: the page scrolls ---------- */
@@ -989,9 +973,6 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 @media (max-width: 760px) {
   .v-overview { grid-template-columns: minmax(0, 1fr); grid-template-areas: "open" "gauges" "side" "dock"; }
   .ov-open { min-height: 0; }
-  .lamps-row { margin: 0; }
-  .lamp { height: 38px; padding: 0 12px; font-size: 12.5px; }
-  .lamp-t { display: none; }
   .ov-gauges { gap: 8px; }
   .gauge-card { padding: 4px 4px 0; }
   .gauge-svg { height: 112px; }
@@ -1013,3 +994,35 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 .mstat.warn .ms-sub { color: var(--amber); }
 .mstat.bad .ms-sub { color: var(--red); }
 @media (max-width: 760px) { .msum { align-self: stretch; } .msum-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mstat { padding: 10px 12px; } .ms-n { font-size: 22px; } }
+
+/* ---------- the time, today's weather and what's on: big and plain over the wallpaper, like a lock screen. On this tab
+   the top bar's own small clock and weather step aside ---------- */
+body.nexus[data-view="overview"] .nxs-top .nxs-clock, body.nexus[data-view="overview"] .nxs-top .hud-wx { display: none; }
+.ov-hero { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 24px 56px; padding: 4px 6px 0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 2px 24px rgba(0, 0, 0, 0.55); }
+.hero-clock { display: flex; flex-direction: column; align-items: flex-start; }
+.v-overview .msum { margin-top: auto; }  /* the machines sit at the bottom of the space, just above the gauges */
+.hero-time { font: 200 clamp(72px, 7.5vw, 128px)/0.92 var(--font-sans); letter-spacing: -0.035em; color: #fff; font-variant-numeric: tabular-nums; }
+.hero-date { margin-top: 10px; font: 500 clamp(16px, 1.4vw, 21px)/1.2 var(--font-sans); color: rgba(255, 255, 255, 0.86); }
+.hero-wx {
+  display: inline-flex; align-items: center; gap: 12px; margin: 12px 0 0 -10px; padding: 6px 14px 6px 10px; border: 0; border-radius: 18px;
+  background: transparent; color: #fff; cursor: pointer; text-align: left; text-shadow: inherit; transition: background 0.2s;
+}
+.hero-wx:hover, .hero-wx:focus-visible { background: rgba(255, 255, 255, 0.08); }
+.hero-wx svg { flex: none; opacity: 0.9; }
+.hw-now { font: 300 30px/1 var(--font-sans); }
+.hw-txt { display: flex; flex-direction: column; gap: 2px; font: 500 14px/1.2 var(--font-sans); }
+.hw-txt small { font-size: 12.5px; color: rgba(255, 255, 255, 0.72); }
+.hero-cal { width: min(460px, 100%); padding-bottom: 2px; }
+.hero-cal h2 { margin: 0 0 6px; font: 600 13.5px var(--font-sans); color: #fff; }
+.hero-cal ol { margin: 0; padding: 0; list-style: none; }
+.hero-cal li { display: grid; grid-template-columns: 82px 64px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.hero-cal li:first-child { border-top: 0; }
+.c-day { font: 500 12.5px var(--font-sans); color: rgba(255, 255, 255, 0.72); }
+.c-when { font: 500 12px var(--font-mono); color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
+.c-what { font: 500 13.5px/1.3 var(--font-sans); color: #fff; overflow-wrap: anywhere; }
+.c-what small { display: block; font-size: 12px; color: rgba(255, 255, 255, 0.66); }
+.hero-cal .c-none { display: block; font-size: 13px; color: rgba(255, 255, 255, 0.62); }
+@media (max-width: 760px) {
+  .ov-hero { gap: 16px; }
+  .hero-clock, .hero-cal { width: 100%; }
+}

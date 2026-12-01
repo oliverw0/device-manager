@@ -344,9 +344,10 @@ function renderClientBanner() {
   el.hidden = old.length === 0;
   if (!old.length) return;
   const ready = old.filter((d) => d.ssh_enabled && d.is_online);
-  const names = old.map((d) => `${d.name} (${d.agent_version || "1.0.0"})`).join(", ");
-  el.innerHTML = `<span class="cb-text"><span><b>${old.length} client${old.length > 1 ? "s" : ""}</b> on an old release · latest is ${escapeHtml(FLEET.latest)}</span>` +
-    `<span class="cb-names">${escapeHtml(names)}</span></span>` +
+  // a glass card: an amber light, one plain sentence, and each machine with the version it's on
+  const names = old.map((d) => `<span class="cb-chip">${escapeHtml(d.name)} <i>${escapeHtml(d.agent_version || "1.0.0")}</i></span>`).join("");
+  el.innerHTML = `<span class="cb-light" aria-hidden="true"></span><span class="cb-text"><span><b>${old.length} machine${old.length > 1 ? "s" : ""}</b> ${old.length > 1 ? "run" : "runs"} an older NEXUS client. The latest is ${escapeHtml(FLEET.latest)}.</span>` +
+    `<span class="cb-names">${names}</span></span>` +
     (ready.length ? `<button type="button" onclick="updateAllClients(${ready.length})">Update ${ready.length === old.length ? "all" : ready.length}</button>`
       : `<span class="muted cb-note">Enable SSH on them to update from here</span>`) + bannerX;
 }
@@ -1058,7 +1059,7 @@ function connectTerminal() {
   const body = document.getElementById("term-body");
   body.innerHTML = "";
 
-  TERM = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "ui-monospace, Menlo, Consolas, monospace", theme: { background: "#0b0d11" } });
+  TERM = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "ui-monospace, Menlo, Consolas, monospace", allowTransparency: true, theme: { background: "rgba(0, 0, 0, 0)" } }); // the panel's dark glass shows through
   TERM_FIT = new FitAddon.FitAddon();
   TERM.loadAddon(TERM_FIT);
   TERM.open(body);
@@ -1567,6 +1568,10 @@ function initBoost() {
     if (url.pathname.startsWith("/login")) return;
     if (url.pathname.startsWith("/nexus")) return;  // NEXUS is its own page, not a Pulse template
     e.preventDefault();
+    // a page tab lights at once and stays where it is; the page under it shimmers until the next one arrives
+    const tabs = a.closest(".subtabs");
+    if (tabs) tabs.querySelectorAll("a").forEach((x) => { x.classList.toggle("active", x === a); x.toggleAttribute("aria-current", x === a); });
+    document.querySelector("main.container")?.classList.add("nxs-loading");
     boostTo(url.pathname + url.search, true);
   });
   window.addEventListener("popstate", () => {
