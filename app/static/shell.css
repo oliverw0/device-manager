@@ -28,7 +28,9 @@ body.nxs { padding-left: var(--nav-w); }
 }
 .nxs-item svg { display: block; }
 .nxs-item:hover, button.nxs-item:hover { background: var(--panel-2); color: var(--text-strong); text-decoration: none; box-shadow: none; }
-.nxs-item.active { background: var(--green-tint); color: var(--green); }
+.nxs-item.active { background: none; color: var(--green); }
+/* the active item's green disc: its own layer in page changes, so it glides from the old page's item to the new one */
+.nxs-pill { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--green-tint); pointer-events: none; view-transition-name: nxs-pill; }
 .nxs-item:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 /* the name beside the icon on hover */
 .nxs-lbl {
@@ -127,7 +129,7 @@ button.nxs-mic[hidden] { display: none; }
   .nxs-items, .nxs-foot { display: contents; }
   .nxs-side form { flex: 1; display: flex; }
   .nxs-item, button.nxs-item { flex: 1; width: auto; height: 58px; border-radius: 0; }
-  .nxs-item.active { box-shadow: inset 0 2px 0 var(--green); }
+  .nxs-pill { box-shadow: inset 0 2px 0 var(--green); }
   .nxs-lbl { display: none; }
   .nxs-badge { top: 8px; right: calc(50% - 21px); }
   .nxs-top { flex-wrap: wrap; gap: 10px 14px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; }
@@ -169,8 +171,22 @@ body.nxs main, body.nxs .deck, body.nxs .board-tabs, body.no-nav main { position
 ::view-transition-new(root) { animation: nxs-vt-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes nxs-vt-out { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes nxs-vt-in { from { opacity: 0; transform: translateY(10px); } }
+/* the menu's green disc slides to the page you picked, with a little settle at the end */
+::view-transition-group(nxs-pill) { animation-duration: 0.46s; animation-timing-function: cubic-bezier(0.34, 1.32, 0.5, 1); }
+::view-transition-new(nxs-pill) { animation: none; }
+::view-transition-old(nxs-pill) { display: none; }
+/* arriving on a page: its panels pop in one after another, as the board's cards do (not the page title or its tabs,
+   which stay put as you move between tabs) */
+main.arrive > :not(.page-head):not(.subtabs):not(.device-tabs):not(script):not(dialog) { animation: nxs-pop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+main.arrive > :nth-child(2) { animation-delay: 0.05s; }
+main.arrive > :nth-child(3) { animation-delay: 0.11s; }
+main.arrive > :nth-child(4) { animation-delay: 0.17s; }
+main.arrive > :nth-child(5) { animation-delay: 0.23s; }
+main.arrive > :nth-child(n+6) { animation-delay: 0.29s; }
+@keyframes nxs-pop { from { opacity: 0; transform: translateY(18px) scale(0.98); } }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  main.arrive > * { animation: none !important; }
   .wallpaper::before, .wallpaper.wp-anim::before { animation: none; transform: scale(1.02); }
 }
 

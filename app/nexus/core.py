@@ -12,7 +12,7 @@ Runs on LXC 106 next to Willow, because Willow's API only answers localhost and 
   GET  /api/net                 traffic per guest from Glances on pve (every 5 s)
   GET  /api/img/plex?thumb=...  a poster from Plex, through Tautulli
   GET  /api/img/jf/<item id>    a poster from Jellyfin
-  POST /api/act                 {"do", "id"}: approve/decline (Willow), done (list), retry/ack (Pulse),
+  POST /api/act                 {"do", "id"}: approve/decline (Willow), add/done/undo (list), retry/ack (Pulse),
                                 seerr-approve/seerr-decline (Seerr)
   POST /api/chat                {"text"}: ask Willow; a slow answer comes back as {"pending": id}
   GET  /api/pending/<id>?after=N   follow a slow answer
@@ -389,6 +389,7 @@ SOURCES = {
     "devices": lambda: pulse("pulse_devices"),
     "willow": lambda: call(WILLOW + "/api/tasks", headers=WILLOW_HEADERS),
     "log": lambda: call(WILLOW + "/api/log?days=3", headers=WILLOW_HEADERS),
+    "list": lambda: call(WILLOW + "/api/list?all=1", headers=WILLOW_HEADERS),   # open items and every closed one Willow keeps
     "usage": usage,
     "net": net,
     "plex": tautulli,
@@ -398,7 +399,7 @@ SOURCES = {
     "door": door,
     "ctrs": lambda: containers(),
 }
-LABELS = {"ctrs": "the container list", "wan": "the public IP lookup", "door": "the internet door check","status": "the health checks", "devices": "the device list", "willow": "Willow", "log": "Willow's log", "usage": "the Claude runner",
+LABELS = {"ctrs": "the container list", "wan": "the public IP lookup", "door": "the internet door check","status": "the health checks", "devices": "the device list", "willow": "Willow", "log": "Willow's log", "list": "Willow's list", "usage": "the Claude runner",
           "net": "Glances on pve", "plex": "Tautulli", "jellyfin": "Jellyfin", "seerr": "Seerr"}
 
 
@@ -425,6 +426,14 @@ def willow_brief(x):
         "Find out what's wrong. If one of your fixes would sort it, propose it for my OK; "
         "otherwise tell me what you found and put the fix on my list.",
     ) if s)[:2000]
+
+
+def todo_item(i):
+    """One item on Willow's list as the to-do panel shows it (open or closed)."""
+    acts = [["copy", i["detail"], "Copy brief"]] if i.get("kind") == "claude" and i.get("detail") else []
+    return {"id": i["id"], "kind": i.get("kind") or "todo", "label": {"claude": "Claude brief", "decision": "Decision"}.get(i.get("kind"), "To do"),
+            "due": i.get("due"), "at": i.get("created"), "done_at": i.get("done_at"), "title": i.get("text", "?"),
+            "detail": "" if acts else (i.get("detail") or "")[:300], "actions": acts}
 
 
 def build(src, now=None):
@@ -499,12 +508,12 @@ def build(src, now=None):
                       "actions": [["approve", t["id"], "Approve"], ["decline", t["id"], "Decline"]]})
     for t in failed:
         warns.append({"level": "warn", "title": f"Willow job failed: {t.get('title', '?')}", "detail": (t.get("say") or "")[:300], "src": "WILLOW"})
+    # the to-do panel: open items (Current), and every closed one Willow keeps (All); Willow's tasks carry the open ones too
+    lst = src.get("list") if ok.get("list") else (wil if ok.get("willow") else None)
     rank = {"decision": 0, "claude": 1}
-    for i in sorted((wil or {}).get("list", []) if ok.get("willow") else [], key=lambda i: (i.get("due") or "9999", rank.get(i.get("kind"), 2))):
-        acts = [["copy", i["detail"], "Copy brief"]] if i.get("kind") == "claude" and i.get("detail") else []
-        todo.append({"kind": i.get("kind") or "todo", "label": {"claude": "Claude brief", "decision": "Decision"}.get(i.get("kind"), "To do"),
-                     "due": i.get("due"), "at": i.get("created"), "title": i.get("text", "?"),
-                     "detail": "" if acts else (i.get("detail") or "")[:300], "actions": acts + [["done", i["id"], "Done"]]})
+    for i in sorted((lst or {}).get("list", []), key=lambda i: (i.get("due") or "9999", rank.get(i.get("kind"), 2))):
+        todo.append(todo_item(i))
+    todo_done = [todo_item(i) for i in sorted((lst or {}).get("list_done", []) if ok.get("list") else [], key=lambda i: -(i.get("done_at") or 0))]
 
     # Seerr: requests waiting for approval go to "needs you"
     reqs = src["seerr"] if ok.get("seerr") else []
@@ -652,7 +661,7 @@ def build(src, now=None):
 
     order = {"bad": 0, "warn": 1}
     warns.sort(key=lambda w: order.get(w["level"], 2))
-    return {"at": now, "lamps": lamps, "needs": needs, "warnings": warns, "todo": todo,
+    return {"at": now, "lamps": lamps, "needs": needs, "warnings": warns, "todo": todo, "todo_done": todo_done, "todo_ok": lst is not None,
             "map": {"router": LAB["router"], "wan": src.get("wan") if ok.get("wan") else None, "door": {**DOOR, "check": dr}, "uplink": (nw or {}).get("uplink") if ok.get("net") else None, "hosts": hosts},
             "media": media, "requests": reqs,
             "willow": {"running": [{"title": t.get("title"), "steps": len(t["steps"]) if isinstance(t.get("steps"), list) else None,
@@ -671,9 +680,10 @@ def act(do, ident):
         return {"ok": True, "say": r.get("say", "")}
     if do == "add" and isinstance(ident, str) and ident.strip() and len(ident) <= 200:   # a new item on Willow's list
         r = call(f"{WILLOW}/api/list", {"text": ident.strip(), "kind": "todo"}, WILLOW_HEADERS)
-        return {"ok": bool(r.get("item")), "say": "Added to your list." if r.get("item") else "Willow didn't take that one."}
-    if do == "done" and re.fullmatch(r"[A-Za-z0-9_-]{8}", str(ident)):
-        r = call(f"{WILLOW}/api/list/{ident}/done", {}, WILLOW_HEADERS)
+        return {"ok": bool(r.get("item")), "say": "Added to your list." if r.get("item") else "Willow didn't take that one.",
+                "item": todo_item(r["item"]) if r.get("item") else None}
+    if do in ("done", "undo") and re.fullmatch(r"[A-Za-z0-9_-]{8}", str(ident)):   # tick off, or reopen from the All tab
+        r = call(f"{WILLOW}/api/list/{ident}/{do}", {}, WILLOW_HEADERS)
         return {"ok": bool(r.get("ok")), "say": ""}
     if do in ("retry", "ack") and isinstance(ident, int) and not isinstance(ident, bool):
         r = pulse("pulse_retry_download", problem_id=ident) if do == "retry" else \
@@ -833,6 +843,12 @@ def demo_sources():
             "list": [{"id": "7m4g3idy", "kind": "claude", "text": "Claude: vary the phone-sent confirmation", "detail": "Change Willow so...", "created": now - 9000},
                      {"id": "mxrSF2lk", "kind": "decision", "text": "Gift for Sabrina", "due": "2026-11-16", "detail": "Birthday Thursday 19 November.", "created": now - 90000},
                      {"id": "-EwkmD4P", "kind": "todo", "text": "Will to come round and test the guitars", "detail": "Any weekday from Monday 16 November.", "created": now - 70000}]},
+        "list": {"list": [{"id": "7m4g3idy", "kind": "claude", "text": "Claude: vary the phone-sent confirmation", "detail": "Change Willow so...", "created": now - 9000},
+                          {"id": "mxrSF2lk", "kind": "decision", "text": "Gift for Sabrina", "due": "2026-11-16", "detail": "Birthday Thursday 19 November.", "created": now - 90000},
+                          {"id": "-EwkmD4P", "kind": "todo", "text": "Will to come round and test the guitars", "detail": "Any weekday from Monday 16 November.", "created": now - 70000}],
+                 "list_done": [{"id": "q1w2e3r4", "kind": "todo", "text": "Book the car service", "created": now - 900000, "done_at": now - 3600},
+                               {"id": "t5y6u7i8", "kind": "claude", "text": "Claude: tidy the Sonarr root folders", "detail": "Move the old shows...", "created": now - 2000000, "done_at": now - 1500000},
+                               {"id": "o9p0a1s2", "kind": "todo", "text": "Renew the domain", "detail": "wiles.au, before 1 December.", "created": now - 4000000, "done_at": now - 3000000}]},
         "log": {"turns": [
             {"at": now - 7200, "device": "pixel", "heard": "What's on tomorrow?", "say": "Tomorrow's clear until 6, then dinner at Mum's.", "route": "calendar", "ms": 640},
             {"at": now - 3100, "device": "pc", "heard": "Can you set up a Valheim server?", "say": "I've planned it. It needs your OK before I start it.", "route": "task", "ms": 5200},
@@ -882,7 +898,15 @@ def test():
     s["willow"]["tasks"].append({"id": "efghijklmnop", "state": "running", "title": "x", "request": v["warnings"][0]["title"] + "\nPassed to you from NEXUS."})
     w0 = build(s)["warnings"][0]
     assert w0.get("with_willow") and not any(a[0] == "pass" for a in w0.get("actions", []))
-    assert v["todo"][0]["title"] == "Gift for Sabrina" and v["todo"][-1]["kind"] == "todo"
+    assert v["todo"][0]["title"] == "Gift for Sabrina" and v["todo"][-1]["kind"] == "todo" and v["todo_ok"]
+    assert [x["title"] for x in v["todo_done"]] == ["Book the car service", "Claude: tidy the Sonarr root folders", "Renew the domain"]
+    assert v["todo_done"][1]["actions"][0][0] == "copy" and v["todo_done"][0]["done_at"]
+    s = demo_sources()   # the list endpoint down: Current still comes from Willow's tasks, All has no closed items
+    s["list"] = OSError("timed out")
+    v2 = build(s)
+    assert len(v2["todo"]) == 3 and v2["todo_done"] == [] and v2["todo_ok"]
+    s["willow"] = OSError("timed out")
+    assert not build(s)["todo_ok"]
     assert v["warnings"][0]["level"] == "bad" and "offline" in v["warnings"][0]["title"]
     g = {g["name"]: g for h in v["map"]["hosts"] for g in h["guests"]}
     assert g["servarr"]["led"] == "warn" and g["servarr"]["state"] == "up" and g["games"]["led"] == "on"

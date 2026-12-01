@@ -337,8 +337,11 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 .warn-row .d { color: var(--muted); font-size: 12px; }
 .warn-row .m { font: 10.5px var(--font-mono); color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
 .todo-add { display: flex; gap: 6px; margin-bottom: 10px; }
-.todo-add input { flex: 1; min-width: 0; height: 28px; background: var(--well); border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text); padding: 0 9px; font: 13px var(--font-sans); outline: none; }
-.todo-add input:focus { border-color: var(--green-dim); box-shadow: var(--focus-ring); }
+.todo-add input, .todo-search input { flex: 1; min-width: 0; height: 28px; background: var(--well); border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text); padding: 0 9px; font: 13px var(--font-sans); outline: none; }
+.todo-add input:focus, .todo-search input:focus { border-color: var(--green-dim); box-shadow: var(--focus-ring); }
+.todo-search { display: flex; margin: -4px 0 10px; }
+.todo-search[hidden] { display: none; }
+.todo-search input { width: 100%; }
 /* the same type as the tab switches (.nexus button { font: inherit } outranks bundle.css, hence the long selector) */
 .nexus .todo-add .btn { height: 28px; padding: 0 10px; font: 600 10px/1 var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; }
 .todo-row { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); align-items: flex-start; }
@@ -354,6 +357,17 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 .todo-row.done .t { text-decoration: line-through; color: var(--muted); }
 .todo-row .m { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font: 10.5px var(--font-mono); color: var(--muted); letter-spacing: 0.04em; }
 .todo-row .d { font-size: 12px; color: var(--muted); }
+/* a tick lands at once: the box fills and the tick pops, the line strikes through; in Current the row then slides out */
+.todo-row.fresh .check svg { animation: tick-pop 0.26s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.todo-row.fresh .t { transition: color 0.2s; }
+.todo-row.leaving { animation: todo-out 0.36s cubic-bezier(0.5, 0, 0.75, 0) 0.72s both; }
+@keyframes tick-pop { from { transform: scale(0.3); opacity: 0; } }
+@keyframes todo-out { to { opacity: 0; transform: translateX(18px); } }
+/* switching Current and All: the list slides in from the tab's side */
+#todo-list.from-right { animation: todo-in-r 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+#todo-list.from-left { animation: todo-in-l 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes todo-in-r { from { opacity: 0; transform: translateX(16px); } }
+@keyframes todo-in-l { from { opacity: 0; transform: translateX(-16px); } }
 .due-soon { color: var(--amber) !important; }
 .due-late { color: var(--red) !important; }
 .foot { font: 10.5px var(--font-mono); color: var(--muted); letter-spacing: 0.05em; display: flex; flex-direction: column; gap: 5px; padding: 4px 2px 8px; }

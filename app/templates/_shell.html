@@ -4,7 +4,7 @@
 {% set p = request.url.path %}
 {% macro item(href, label, active, badge_id=None, badge=0, badge_title="") -%}
   <a class="nxs-item{{ ' active' if active }}" href="{{ href }}" target="_self" aria-label="{{ label }}"{{ ' aria-current="page"' if active }}>
-    {{ caller() }}<span class="nxs-lbl">{{ label }}</span>
+    {%- if active %}<span class="nxs-pill" aria-hidden="true"></span>{% endif %}{{ caller() }}<span class="nxs-lbl">{{ label }}</span>
     {%- if badge_id %}<span class="nxs-badge" id="{{ badge_id }}" title="{{ badge_title }}"{{ '' if badge else ' hidden' }}>{{ badge }}</span>{% endif %}
   </a>
 {%- endmacro %}
