@@ -77,7 +77,7 @@ function checkDark(img) {
 }
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG" && e.target.dataset.slug) checkDark(e.target); }, true);
 // where something came from: the app's own icon and name in grey. Display only, so no signal colour.
-const SOURCES_ICON = { plex: ["plex", "Plex"], jellyfin: ["jellyfin", "Jellyfin"], WILLOW: ["icons/willow.png", "Willow"], PULSE: ["logo.svg", "Health"],
+const SOURCES_ICON = { plex: ["icons/plex.svg", "Plex"], jellyfin: ["jellyfin", "Jellyfin"], WILLOW: ["icons/willow.png", "Willow"], PULSE: ["logo.svg", "Health"],
                        SEERR: ["overseerr", "Seerr"], PROXMOX: ["proxmox", "Proxmox"], NEXUS: ["logo.svg", "NEXUS"], LIST: ["icons/willow.png", "Willow list"] };
 function srcTag(k) {
   const [ic, name] = SOURCES_ICON[k] || SOURCES_ICON[String(k).split(" ")[0]] || [null, k];
@@ -136,7 +136,8 @@ function route() {
   });
   scrollTo(0, 0);
 }
-addEventListener("hashchange", route);
+// switching tabs crossfades (the backdrop, menu and top bar stay put: static/shell.css), unless motion is turned down
+addEventListener("hashchange", () => (window.nxsTransition ? nxsTransition(route) : route()));
 route();
 // phones: swipe left or right across the page for the next or previous tab
 (() => {
@@ -253,10 +254,9 @@ function metal() {
   $("d-cpu").innerHTML = dials.cpu;
   $("d-mem").innerHTML = dials.mem;
   $("d-w").innerHTML = dials.w;
-  $("pve-dials").innerHTML = ["cpu", "mem", "w"].map((k) => `<div class="pd">${dials[k]}</div>`).join("");
   const up = v.uptime ? `Up ${Math.floor(v.uptime / 86400)} days` : "";
   $("res-meta").textContent = v.online ? up : "Offline";
-  $("pve-tile").querySelector(".sec-meta").textContent = v.online ? "Graphs" : "Offline";
+  cluster();
   drawCharts();
 }
 // the runs of readings to draw: split wherever a reading is missing or comes over 3x the usual spacing after the last
@@ -338,20 +338,175 @@ new ResizeObserver(() => drawCharts()).observe($("charts"));
 pollPve();
 setInterval(pollPve, 60000);
 
-// ---------- machines (Overview): every machine and guest, up or not, each opening its details dialog
-function machines(v) {
-  const rows = [];
-  for (const h of v.map.hosts) {
-    rows.push({ key: `h:${h.id}`, n: h, sub: (h.sub || "").split(" · ").pop() });
-    for (const g of h.guests || []) if (!g.off) rows.push({ key: `g:${g.id}`, n: g, sub: `${g.kind || "LXC"} ${g.id}` });
+// ---------- pve's gauges (Overview): CPU, power at the wall and memory, each its own speedometer in a glass card:
+// green-lit markings, an orange needle. On the first open they do a key-on test: the needles sweep to full and back;
+// then night panel: the markings dim and the needle and readout stay lit (80% and over lights amber, 90% red).
+const CL = { drawn: false, swept: false, max: 0 };
+const DIALS = { cpu: { label: "CPU", unit: "%" }, w: { label: "Power", unit: "W" }, mem: { label: "Memory", unit: "%" } };
+for (const d of Object.values(DIALS)) Object.assign(d, { cx: 200, cy: 182, r: 150 });
+const ang = (f) => -225 + 270 * Math.max(0, Math.min(1, f)); // 0 at bottom left, full at bottom right, as on a car's dial
+const pt = (d, r, deg) => [d.cx + r * Math.cos(deg * Math.PI / 180), d.cy + r * Math.sin(deg * Math.PI / 180)];
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function drawCluster() {
+  const f = (n) => n.toFixed(1);
+  for (const [k, d] of Object.entries(DIALS)) {
+    let out = `<g class="cl-dial" id="cl-${k}">`;
+    if (k !== "w") { const [x1, y1] = pt(d, d.r - 6, ang(0.8)), [x2, y2] = pt(d, d.r - 6, ang(1)); // the red line: 80% and over needs you
+      out += `<path class="cl-red" d="M${f(x1)} ${f(y1)} A${d.r - 6} ${d.r - 6} 0 0 1 ${f(x2)} ${f(y2)}"/>`; }
+    out += `<g class="cl-mark">`;
+    for (let i = 0; i <= 50; i++) {
+      const major = i % 5 === 0, deg = ang(i / 50), [x1, y1] = pt(d, d.r, deg), [x2, y2] = pt(d, d.r - (major ? 18 : 9), deg);
+      out += `<line class="${major ? "cl-maj" : "cl-min"}" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}"/>`;
+      if (major) { const [tx, ty] = pt(d, d.r - 38, deg); out += `<text class="cl-num" data-i="${i / 5}" x="${f(tx)}" y="${f(ty + 6)}" text-anchor="middle"></text>`; }
+    }
+    out += `</g><text class="cl-label" x="${d.cx}" y="${d.cy + d.r * 0.62}" text-anchor="middle">${d.label}</text>
+      <text class="cl-read" id="cl-${k}-v" x="${d.cx}" y="${d.cy + d.r * 0.42}" text-anchor="middle">–</text>
+      <g class="cl-needle" id="cl-${k}-n" style="transform-origin:${d.cx}px ${d.cy}px;transform:rotate(${ang(0)}deg)">
+        <path class="cl-glow" d="M${d.cx - 16} ${d.cy} L${d.cx + d.r - 14} ${d.cy}"/><path d="M${d.cx - 16} ${d.cy} L${d.cx + d.r - 14} ${d.cy}"/></g>
+      <circle class="cl-hub" cx="${d.cx}" cy="${d.cy}" r="12"/></g>`;
+    $(`g-${k}`).innerHTML = out;
   }
-  const state = (n) => n.state === "down" ? ["off", "Not running"] : n.led === "off" ? ["off", "Offline"]
-    : n.led === "warn" ? ["warn", plural((n.issues || []).length || 1, "problem")] : n.led === "on" ? ["on", "Up"] : ["", "No monitor"];
-  $("mach").innerHTML = rows.map(({ key, n, sub }) => { const [cls, word] = state(n);
-    return `<button type="button" class="mcard ${cls}" data-node="${esc(key)}" aria-label="${esc(n.name)}: ${esc(word)}, details">
-      <span class="m-dot ${cls}"></span><span class="m-txt"><b>${esc(n.name)}</b><span>${esc(sub)}</span></span><span class="m-st">${esc(word)}</span></button>`; }).join("");
-  const up = rows.filter(({ n }) => n.led === "on" || n.led === "warn").length;
-  $("mach-meta").textContent = `${up} of ${rows.length} up`;
+  CL.drawn = true;
+}
+function clusterNumbers(k, max) { // the dial's numbers: CPU and memory 0–100 (CPU in tens, like a rev counter), power 0 to its top
+  document.querySelectorAll(`#cl-${k} .cl-num`).forEach((t) => {
+    const i = +t.dataset.i;
+    t.textContent = k === "cpu" ? i : k === "mem" ? (i % 2 ? "" : i * 10) : Math.round(max * i / 10);
+  });
+}
+function cluster() {
+  const v = PVE.v;
+  if (!$("g-cpu")) return;
+  if (!CL.drawn) { drawCluster(); clusterNumbers("cpu"); clusterNumbers("mem"); }
+  if (!v) return;
+  const peak = peakW(v), top = Math.max(60, Math.ceil(peak * 1.2 / 20) * 20);
+  if (top !== CL.max) { CL.max = top; clusterNumbers("w", top); }
+  const vals = { cpu: [v.online ? (v.cpu ?? 0) / 100 : 0, v.cpu, "%"], mem: [v.online ? (v.mem.pct ?? 0) / 100 : 0, v.mem.pct, "%"],
+    w: [v.online && v.watts != null ? v.watts / top : 0, v.watts, " W"] };
+  let settled = false;
+  const set = () => {
+    settled = true;
+    for (const [k, [frac, raw, unit]] of Object.entries(vals)) {
+      $(`cl-${k}-n`).style.transform = `rotate(${ang(frac)}deg)`;
+      $(`cl-${k}-v`).textContent = raw == null || !v.online ? "–" : `${Math.round(raw)}${unit}`;
+      const lv = k === "w" || !v.online ? "" : level(Math.round(raw ?? 0));
+      $(`cl-${k}`).setAttribute("class", `cl-dial ${lv}`);
+    }
+  };
+  if (CL.swept || reduceMotion() || document.body.dataset.view !== "overview") { CL.swept = true; set(); return; }
+  // key-on test: the markings lit, the needles to full and back, then night panel and the cards slide in
+  CL.swept = true;
+  const svgs = document.querySelectorAll(".gauge-svg");
+  svgs.forEach((g) => g.classList.add("keyon"));
+  document.querySelector(".v-overview").classList.add("intro");
+  // (a page in the background runs this frame late, after set(): then the needles stay where set() put them)
+  requestAnimationFrame(() => { if (!settled) for (const k of Object.keys(DIALS)) $(`cl-${k}-n`).style.transform = `rotate(${ang(1)}deg)`; });
+  setTimeout(set, 850);
+  setTimeout(() => svgs.forEach((g) => g.classList.remove("keyon")), 1500);
+}
+// what needs you, as markers over the wallpaper: only the lamps that are on (hover for why, click for the list with its
+// buttons); one "All clear" marker when nothing is
+const LAMP_ICON = { Machines: "M4 6h16v9H4zM9 19h6M12 15v4", Checks: "M5 12.5l4.5 4.5L19 7.5", Downloads: "M12 4v11M7 10l5 5 5-5M5 20h14",
+  Problems: "M12 3l10 18H2zM12 10v5M12 18v.5", Disks: "M4 7a8 3 0 0 0 16 0a8 3 0 0 0-16 0v10a8 3 0 0 0 16 0V7", Approvals: "M12 3v4M12 17v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6",
+  Willow: "M5 10C8 5 16 5 19 10M8 9v9M12 8v11M16 9v8", Claude: "M4 5h16v11H10l-5 4v-4H4z" };
+function lamps(v) {
+  const row = $("lamps-row");
+  if (!row) return;
+  const on = (v.lamps || []).filter((l) => l.level !== "ok");
+  row.innerHTML = on.length ? on.map((l) => `<button type="button" class="lamp glass ${l.level}" data-lamp="${esc(l.name)}"
+      aria-label="${esc(l.name)}: ${esc(l.text.toLowerCase())}"><span class="lamp-dot"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${LAMP_ICON[l.name] || "M12 12h.01"}"/></svg>
+      <span>${esc(l.name)}</span><span class="lamp-t">${esc(l.text.charAt(0) + l.text.slice(1).toLowerCase())}</span></button>`).join("")
+    : `<button type="button" class="lamp glass clear"><span class="lamp-dot"></span><span>All clear</span><span class="lamp-t">Nothing needs you</span></button>`;
+}
+document.addEventListener("click", (e) => { if (e.target.closest("#lamps-row .lamp")) openNeeds(); });
+cluster(); // the markings straight away; the needles and the key-on test when pve's numbers arrive
+function openNeeds() { const d = $("needs-dlg"); if (d && !d.open) { hideTip(); d.showModal(); } }
+// the top bar's "N things need you" opens the same list when you're on the board
+document.getElementById("nxs-brief")?.addEventListener("click", (e) => { e.preventDefault(); location.hash = "#overview"; openNeeds(); });
+
+// ---------- notifications (Overview): NEXUS's own pushes, every other ntfy topic, and Sonarr's and Radarr's history,
+// the last day, newest first (/nexus/api/notices, every 60 s)
+async function pollNotices() {
+  if (document.hidden && $("notice-list").dataset.done) return;
+  try {
+    const r = await fetch("api/notices", { cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+    $("notice-list").dataset.done = "1";
+    $("notice-list").innerHTML = d.items.length ? d.items.map((n) => `<div class="ntc ${n.level}">
+        <div class="n-top"><span class="n-src">${esc(n.src)}</span><span class="n-at" title="${esc(new Date(n.at * 1000).toLocaleString("en-AU"))}">${ago(n.at)}</span></div>
+        <div class="n-t">${n.level ? `<span class="n-dot ${n.level}"></span>` : ""}${esc(n.title || n.text)}</div>
+        ${n.title && n.text ? `<div class="n-d">${esc(n.text)}</div>` : ""}</div>`).join("")
+      : `<p class="empty">Nothing in the last day.</p>`;
+    $("notice-meta").textContent = d.items.length ? `Last day` : "";
+    const down = d.sources.filter((x) => !x.ok);
+    $("notice-src").innerHTML = down.length ? `Not answering: ${down.map((x) => `<span title="${esc(x.error || "")}">${esc(x.name)}</span>`).join(", ")}.` : "";
+  } catch (e) {
+    $("notice-src").textContent = `Couldn't load notifications (${e.message}). Trying again shortly.`;
+  }
+}
+pollNotices();
+setInterval(pollNotices, 60000);
+
+// ---------- the dock's app dialogs: Sonarr, Radarr, qBittorrent (everything downloading) and Seerr open their recent
+// activity over the page, with a button to the full app. Other apps open straight away. Ctrl/⌘-click still opens the app.
+const APP_DLG = { Sonarr: "sonarr", Radarr: "radarr", qBittorrent: "downloads", Seerr: "seerr" };
+const appDlg = { kind: null, name: "", url: "", icon: "" };
+document.addEventListener("click", (e) => {
+  const a = e.target.closest(".qlink");
+  const kind = a && APP_DLG[a.dataset.open];
+  if (!kind || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  hideTip();
+  Object.assign(appDlg, { kind, name: a.dataset.open, url: a.href, icon: a.querySelector(".ico")?.outerHTML || "" });
+  drawAppDlg(null);
+  $("app-dlg").showModal();
+  if (kind !== "seerr") loadAppDlg();
+});
+async function loadAppDlg() {
+  const kind = appDlg.kind;
+  try {
+    const r = await fetch(`api/app/${kind}`, { cache: "no-store" });
+    const d = await r.json();
+    if (appDlg.kind === kind) drawAppDlg(r.ok ? d : { errors: [d.error || `HTTP ${r.status}`], queue: [], history: [] });
+  } catch (e) { if (appDlg.kind === kind) drawAppDlg({ errors: [e.message], queue: [], history: [] }); }
+}
+function drawAppDlg(d) {
+  const k = appDlg.kind, head = `<header class="dlg-bar">${appDlg.icon}<h2>${esc(appDlg.name)}</h2><span class="spacer"></span>
+      <a class="btn" href="${esc(appDlg.url)}" target="_blank" rel="noopener">Open ${esc(appDlg.name)}</a>
+      <button type="button" class="icon-x" data-close aria-label="Close">×</button></header>`;
+  let body;
+  if (k === "seerr") {
+    const all = (view?.requests || []).slice().sort((a, b) => (a.state === "pending" ? 0 : 1) - (b.state === "pending" ? 0 : 1) || (b.at || 0) - (a.at || 0));
+    body = all.length ? `<div class="media-list">${all.slice(0, 30).map(reqRow).join("")}</div>` : `<p class="empty">No requests yet.</p>`;
+  } else if (!d) body = `<p class="empty">Loading…</p>`;
+  else {
+    const q = d.queue.map((x) => `<div class="dl-row${x.problem ? " warn" : ""}"><div class="dl-t ellipsis">${k === "downloads" ? `<span class="n-src">${esc(x.src)}</span>` : ""}${esc(x.title)}</div>
+        <div class="bar${x.problem ? " warn" : ""}"><i style="width:${Math.round(x.progress * 100)}%"></i></div>
+        <div class="dl-m">${Math.round(x.progress * 100)}%${x.state ? `, ${esc(x.state)}` : ""}${x.left ? `, ${esc(x.left)} left` : ""}</div></div>`).join("");
+    const h = d.history.map((x) => `<div class="ntc ${x.level}"><div class="n-top"><span class="n-src">${esc(x.text)}</span><span class="n-at">${ago(x.at)}</span></div>
+        <div class="n-t">${x.level ? `<span class="n-dot ${x.level}"></span>` : ""}${esc(x.title)}</div></div>`).join("");
+    body = `${d.errors.map((m) => `<p class="empty warn-line">${esc(m)}</p>`).join("")}
+      <div class="sub-head">Downloading now</div>${q || `<p class="empty">Nothing downloading.</p>`}
+      ${k !== "downloads" ? `<div class="sub-head">The last day</div>${h || `<p class="empty">Nothing in the last day.</p>`}` : ""}`;
+  }
+  $("app-dlg-body").innerHTML = head + `<div class="app-body">${body}</div>`;
+}
+
+// ---------- machines (Overview): a summary in Proxmox's terms, the machines themselves, the VMs and the containers:
+// how many are on, and the names of any with a problem. The Lab (and Devices) have every one in full.
+function machines(v) {
+  const hosts = v.map.hosts, guests = hosts.flatMap((h) => (h.guests || []).filter((g) => !g.off));
+  const down = (n) => n.state === "down" || n.led === "off", on = (n) => n.led === "on" || n.led === "warn";
+  const groups = [["Machines", hosts, "/devices"], ["VMs", guests.filter((g) => g.kind === "VM"), "#lab"], ["Containers", guests.filter((g) => g.kind !== "VM"), "#lab"]];
+  $("mach").innerHTML = groups.map(([label, list, href]) => {
+    const bad = list.filter(down), warn = list.filter((n) => !down(n) && n.led === "warn"), idle = list.filter((n) => !on(n) && !down(n));
+    const cls = bad.length ? "bad" : warn.length ? "warn" : "";
+    const words = [...bad.map((n) => `${n.name} is down`), ...warn.map((n) => `${n.name} has a problem`)];
+    const sub = words.length ? words.join(", ") : idle.length ? `${idle.map((n) => n.name).join(", ")} not reporting` : "All up";
+    return `<a class="mstat ${cls}" href="${href}" target="_self"><span class="ms-l">${label}</span>
+      <span class="ms-n">${list.filter(on).length}<span> of ${list.length} on</span></span><span class="ms-sub">${esc(sub)}</span></a>`;
+  }).join("");
 }
 
 // ---------- watching
@@ -390,7 +545,10 @@ function requests(v) {
     : ["pending", "approved", "processing", "downloading"].includes(r.state)));
   const order = { pending: 0, downloading: 1, processing: 2, approved: 3, partial: 4 };
   list.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || (b.at || 0) - (a.at || 0));
-  $("reqs").innerHTML = list.length ? list.map((r) => {
+  $("reqs").innerHTML = list.length ? list.map(reqRow).join("") : `<p class="empty">${reqFilter === "all" ? "No requests yet." : "Nothing here."}</p>`;
+  if ($("app-dlg").open && appDlg.kind === "seerr") drawAppDlg(null); // the Seerr dialog follows the same list
+}
+function reqRow(r) {
     const [cls, label] = REQ[r.state] || ["", r.state];
     const kind = r.type === "tv" ? `TV${r.seasons?.length ? ` · S${r.seasons.join(", S")}` : ""}` : "MOVIE";
     return `<div class="mrow">${poster(r.poster, r.title)}<div class="body">
@@ -401,7 +559,6 @@ function requests(v) {
         <div class="m">${r.pct}%${r.eta ? ` · ${until(r.eta)}` : ""}</div>` : ""}
       ${r.state === "pending" ? `<div class="row-actions">${btn(["seerr-approve", r.id, "Approve"])}${btn(["seerr-decline", r.id, "Decline"])}</div>` : ""}
     </div></div>`;
-  }).join("") : `<p class="empty">${reqFilter === "all" ? "No requests yet." : "Nothing here."}</p>`;
 }
 $("req-filter").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-f]");
@@ -792,7 +949,8 @@ function showMachine(key) {
   else openNode(key);
 }
 document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-close]") || e.target === $("dlg")) { $("dlg").close(); return; }
+  const closing = e.target.closest("[data-close]")?.closest("dialog") || (e.target.tagName === "DIALOG" ? e.target : null);
+  if (closing) { closing.close(); return; }
   const n = e.target.closest(".gnode[data-node], .hostcard-head[data-node], .mcard[data-node]");
   if (n) showMachine(n.dataset.node);
 });
@@ -1121,7 +1279,7 @@ async function load() {
     view = await r.json();
     lastOk = Date.now();
     for (const h of view.map.hosts) for (const g of h.guests || []) if (!g.off && !hist.has(String(g.id))) remember(String(g.id), g.net);
-    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["machines", machines],
+    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["machines", machines], ["lamps", lamps],
                               ["willow", willow], ["needs", needs], ["warnings", warnings], ["todo", todo], ["foot", foot], ["tabs", pickTabs]]) {
       try { fn(view); } catch (err) { console.error(name, err); }
     }

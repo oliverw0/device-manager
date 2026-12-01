@@ -19,6 +19,9 @@
   <link rel="stylesheet" href="/static/weather.css?v={{ static_version }}" />
   <link rel="stylesheet" href="/static/shell.css?v={{ static_version }}" />
   <link rel="stylesheet" href="/static/look.css?v={{ static_version }}" />
+  <!-- arriving from another NEXUS page crossfades (static/shell.css); if no frame gets drawn (a hidden or throttled tab) the
+       crossfade is dropped after 1.2 s so the page always shows -->
+  <script>addEventListener("pagereveal", (e) => { if (e.viewTransition) setTimeout(() => e.viewTransition.skipTransition(), 1200); });</script>
 </head>
 <body class="np-pattern {{ 'nxs' if request.session.get('is_admin') else 'no-nav' }}">
   {% if request.session.get('is_admin') %}{% include "_shell.html" %}{% endif %}

@@ -1519,32 +1519,39 @@ function boostTo(url, push) {
     .then((r) => { if (!r.ok || r.redirected) throw new Error("full-load"); return r.text(); })
     .then((html) => {
       const doc = new DOMParser().parseFromString(html, "text/html");
-      const newMain = doc.querySelector("main.container");
-      const curMain = document.querySelector("main.container");
-      if (!newMain || !curMain) throw new Error("no-main");
-
-      PAGE_TIMERS.forEach(clearInterval);
-      PAGE_TIMERS = [];
-
-      curMain.replaceWith(newMain);
-      // the menu (templates/_shell.html), for which page is current and its badges
-      const newNav = doc.getElementById("nxs-side");
-      const curNav = document.getElementById("nxs-side");
-      if (newNav && curNav) curNav.replaceWith(newNav);
-      document.title = doc.title;
-
-      // Re-bind handlers that target the freshly swapped <main> content.
-      initSshToggle();
-      initSshProvisionCmd();
-      initInstallCmd();
-      const ps = doc.getElementById("page-scripts");
-      if (ps) runPageScripts(ps);
-      renderUpdaters();  // re-place in-flight update cards into the new page / overlay
-
-      if (push) history.pushState({}, "", url);
-      window.scrollTo(0, 0);
+      if (!doc.querySelector("main.container") || !document.querySelector("main.container")) throw new Error("no-main");
+      // the swap crossfades where the browser can (the backdrop, menu and top bar stay put: static/shell.css)
+      const swap = () => swapPage(doc, url, push);
+      return window.nxsTransition ? nxsTransition(swap) : swap();
     })
     .catch(() => { window.location.href = url; });
+}
+
+function swapPage(doc, url, push) {
+  const newMain = doc.querySelector("main.container");
+  const curMain = document.querySelector("main.container");
+  if (!newMain || !curMain) throw new Error("no-main");
+
+  PAGE_TIMERS.forEach(clearInterval);
+  PAGE_TIMERS = [];
+
+  curMain.replaceWith(newMain);
+  // the menu (templates/_shell.html), for which page is current and its badges
+  const newNav = doc.getElementById("nxs-side");
+  const curNav = document.getElementById("nxs-side");
+  if (newNav && curNav) curNav.replaceWith(newNav);
+  document.title = doc.title;
+
+  // Re-bind handlers that target the freshly swapped <main> content.
+  initSshToggle();
+  initSshProvisionCmd();
+  initInstallCmd();
+  const ps = doc.getElementById("page-scripts");
+  if (ps) runPageScripts(ps);
+  renderUpdaters();  // re-place in-flight update cards into the new page / overlay
+
+  if (push) history.pushState({}, "", url);
+  window.scrollTo(0, 0);
 }
 
 function initBoost() {

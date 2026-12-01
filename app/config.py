@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/devicemanager.db"
 
     ntfy_url: str = ""  # full topic URL, e.g. https://ntfy.sh/my-private-topic
+    # Other ntfy topics the Overview's notifications read back (nexus/notices.py): "Willow=https://ntfy.sh/…,Muso=…"
+    ntfy_feeds: str = ""
     ntfy_default_priority: str = "default"
 
     admin_username: str = "admin"
