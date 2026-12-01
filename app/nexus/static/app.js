@@ -552,8 +552,8 @@ function wires() {
   const inet = q('[data-wire="inet"]'), router = q('[data-wire="router"]');
   if (inet && router) {
     const a = R(inet), b = R(router);
-    wire(`M${a.r} ${a.cy} H${b.l}`, view.map.uplink);
-    port(a.r, a.cy, true); port(b.l, b.cy, true);
+    wire(`M${a.cx} ${a.b} V${b.t}`, view.map.uplink); // the internet sits above the router
+    port(a.cx, a.b, true); port(b.cx, b.t, true);
     // lowest first, so where stacked hosts share the trunk, each stretch shows the state of the host it reaches first
     const hosts = [...topo.querySelectorAll(".hostcard")].sort((x, y) => R(y).t - R(x).t);
     if (hosts.length) {
@@ -565,7 +565,11 @@ function wires() {
         const state = info?.led === "off" ? "down" : info?.net ? "" : lit ? "quiet" : "unknown";
         if (id === "pve") { // into the lane on pve's left edge; it carries on down to the bridge (below)
           const x = r.l + 14;
-          wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t}`, info?.net, state);
+          if (r.t - firstTop < 4) wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t}`, info?.net, state);
+          else { // under the row of other machines: down the gutter on the left, so it crosses none of them
+            const gx = Math.max(4, Math.min(...hosts.map((h) => R(h).l)) - 12);
+            wire(`M${b.cx} ${b.b} V${busY} H${gx} V${r.t - 10} H${x} V${r.t}`, info?.net, state);
+          }
           port(x, r.t, lit);
         } else if (r.t - firstTop < 4) { // top row: straight down from the LAN bus
           const x = Math.max(r.l + 24, Math.min(r.r - 24, r.cx));
