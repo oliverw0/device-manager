@@ -520,8 +520,9 @@ function fitMap() {
   mapScale = 1;
   if (innerWidth <= 1360) return;
   const W = fit.clientWidth, avail = fit.clientHeight;
-  if (!W || !avail || topo.offsetHeight <= avail) return;
-  let s = 0.98;
+  if (!W || !avail) return;
+  // the largest scale that still fits, up to 1.5x: a roomy box gets a bigger map, not a small one with space around it
+  let s = 1.5;
   for (; s > 0.5; s -= 0.02) { topo.style.width = `${W / s}px`; if (topo.offsetHeight * s <= avail) break; }
   s = Math.max(s, 0.5);
   topo.style.width = `${W / s}px`;
