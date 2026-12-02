@@ -757,9 +757,30 @@ body[data-view="overview"] .v-overview, body[data-view="network"] .v-network, bo
 .swp-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)) minmax(0, 1.25fr); column-gap: 8px; row-gap: 4px; }
 .swp-poe, .swp-up { grid-row: 1; padding-bottom: 3px; border-bottom: 1px solid var(--border-strong); text-align: center;
   font: 600 9.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; }
-.swp-port { grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 6px 4px 8px; margin: 0;
+.swp-port { grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 6px 2px 8px; margin: 0;
   background: none; border: 1px solid transparent; border-radius: var(--radius); color: var(--text); font: inherit; cursor: default; }
-.swp-port:hover { background: var(--panel-hover); border-color: var(--border-strong); }
+.swp-port:not(.empty) { cursor: pointer; }
+.swp-port:not(.empty):hover { background: var(--panel-hover); border-color: var(--green-edge); }
+.swp-port:not(.empty):hover .sock { transform: translateY(-1px); }
+.sock { transition: transform 0.15s; }
+.swp-list li { cursor: pointer; }
+.swp-list li:hover { background: var(--panel-hover); }
+/* every data-tip on the board names a hover card (app.js), not text for the bundle's own little label */
+.nexus [data-tip]::before, .nexus [data-tip]::after { content: none; }
+.tip-addr { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin-top: 6px; font: 11px var(--font-mono); }
+.tip-addr span { color: var(--muted); }
+.tip-addr b { color: var(--text-strong); font-weight: 500; }
+.port-kv { margin-top: 14px; gap: 8px; }
+.port-ico { position: relative; width: 46px; height: 46px; }
+.port-ico .sock { width: 30px; }
+.port-ico.up .s-body { stroke: var(--green-dim); }
+.port-ico.down .s-body { stroke: var(--red-line); }
+.port-ico b { position: absolute; right: -6px; bottom: -6px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center;
+  border-radius: 9px; background: var(--panel-2); border: 1px solid var(--border-strong); font: 600 10.5px var(--font-mono); color: var(--text-strong); }
+.port-kv li { align-items: center; font-size: 12px; }
+.port-kv b { font-size: 12.5px; }
+.kv-copy { display: inline-flex; align-items: center; gap: 2px; }
+.port-note { margin: 12px 0 0; font-size: 12px; }
 .swp-port:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .swp-top { display: flex; align-items: center; gap: 6px; font: 600 11px var(--font-mono); color: var(--muted); }
 .swp-top .led { width: 7px; height: 7px; }
@@ -770,10 +791,11 @@ body[data-view="overview"] .v-overview, body[data-view="network"] .v-network, bo
 .swp-port.down .s-body { stroke: var(--red-line); }
 .swp-port.empty .sock, .swp-port.unknown .sock { opacity: 0.45; }
 .swp-lbl { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; line-height: 1.3; text-align: center; }
-.swp-lbl b { max-width: 100%; font: 600 11.5px var(--font-mono); color: var(--text-strong); }
+.swp-lbl b { max-width: 100%; font: 600 11px var(--font-mono); color: var(--text-strong); }
 .swp-lbl > span { max-width: 100%; font: 10.5px var(--font-mono); color: var(--muted); }
 .swp-port.empty .swp-lbl b { color: var(--faint); font-weight: 500; }
-.swp-st .rates { flex-direction: column; align-items: center; gap: 0; font-size: 10.5px; }
+.swp-lbl > .swp-st { font-size: 10px; overflow: visible; }
+.swp-st .rates { flex-direction: column; align-items: center; gap: 0; font-size: 10px; }
 .swp-port.down .swp-st, .swp-list .down .swp-st { color: var(--red); }
 .swp-list { display: none; list-style: none; margin: 10px 0 0; padding: 0; }
 .swp-list li { display: grid; grid-template-columns: 8px 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 2px; border-top: 1px solid var(--border); font: 12px var(--font-mono); }

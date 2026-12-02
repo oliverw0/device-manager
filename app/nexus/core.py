@@ -117,12 +117,19 @@ LAB = {
 # light is whether the device on it answers on one of its own TCP ports (the container can't ping). "host" ties a port to
 # the map's machine, for its traffic. Ports 1-8 give PoE; 10 is the SFP cage.
 SWITCH = {"model": "TP-Link LS1210GP", "count": 10, "poe": 8, "sfp": 10, "uplink": 9, "ports": [
-    {"n": 3, "name": "mac-deb", "ip": "192.168.50.225", "tcp": 8123, "what": "Home Assistant", "host": "mac-deb"},
-    {"n": 4, "name": "camera_1", "ip": "192.168.50.214", "tcp": 554, "what": "RTSP", "kind": "camera"},
-    {"n": 5, "name": "camera_2", "ip": "192.168.50.144", "tcp": 554, "what": "RTSP", "kind": "camera"},
-    {"n": 7, "name": "pve", "ip": "192.168.50.30", "tcp": 8006, "what": "Proxmox", "host": "pve"},
-    {"n": 8, "name": "nas", "ip": "192.168.50.4", "tcp": 5000, "what": "DSM", "host": "nas"},
-    {"n": 9, "name": "Router", "ip": "192.168.50.1", "tcp": 80, "what": "its admin page"},
+    # MACs from pve's ARP table (2026-12-02); "links" open from the port's details
+    {"n": 3, "name": "mac-deb", "ip": "192.168.50.225", "mac": "9c:69:d3:d0:71:2f", "tcp": 8123, "what": "Home Assistant", "host": "mac-deb",
+     "links": [["Home Assistant", "http://192.168.50.225:8123"]]},
+    {"n": 4, "name": "camera_1", "ip": "192.168.50.214", "mac": "e4:30:22:4a:8a:e8", "tcp": 554, "what": "RTSP", "kind": "camera",
+     "model": "IP camera, in Frigate as camera_1", "links": [["Camera's own page", "http://192.168.50.214"], ["Frigate", "https://frigate.wiles.au"]]},
+    {"n": 5, "name": "camera_2", "ip": "192.168.50.144", "mac": "e4:30:22:8f:ee:8f", "tcp": 554, "what": "RTSP", "kind": "camera",
+     "model": "IP camera, in Frigate as camera_2", "links": [["Camera's own page", "http://192.168.50.144"], ["Frigate", "https://frigate.wiles.au"]]},
+    {"n": 7, "name": "pve", "ip": "192.168.50.30", "mac": "fc:9d:05:6a:e9:c7", "tcp": 8006, "what": "Proxmox", "host": "pve",
+     "links": [["Proxmox", "https://proxmox.wiles.au"]]},
+    {"n": 8, "name": "nas", "ip": "192.168.50.4", "mac": "00:11:32:5d:8e:d0", "tcp": 5000, "what": "DSM", "host": "nas",
+     "links": [["DSM", "https://nas.wiles.au"]]},
+    {"n": 9, "name": "Router", "ip": "192.168.50.1", "mac": "60:cf:84:57:06:08", "tcp": 80, "what": "its admin page",
+     "model": "ASUS RT-AX82U", "links": [["Admin page", "https://rout.wiles.au"]]},
 ]}
 # Both AdGuards (adguardhome-sync copies services' settings to mac-deb's every 10 minutes). The light is a real lookup of
 # DNS_PROBE on port 53; the numbers are AdGuard's own, with the login in settings (ADGUARD_LOGIN, "user:password").
@@ -738,12 +745,13 @@ def build(src, now=None):
     # The Network tab: the switch's ports and both AdGuards
     sw = src.get("switch") if ok.get("switch") else None
     rates_of = {h["id"]: h.get("net") for h in hosts}
+    model_of = {h["id"]: h.get("model") for h in hosts}
     by_n = {p["n"]: p for p in SWITCH["ports"]}
     ports = []
     for n in range(1, SWITCH["count"] + 1):
         p = by_n.get(n)
         ms = sw.get(n) if p and sw is not None else None
-        ports.append({**(p or {}), "n": n, "poe": n <= SWITCH["poe"], "sfp": n == SWITCH["sfp"], "uplink": n == SWITCH["uplink"],
+        ports.append({**({"model": model_of.get(p.get("host"))} if p else {}), **(p or {}), "n": n, "poe": n <= SWITCH["poe"], "sfp": n == SWITCH["sfp"], "uplink": n == SWITCH["uplink"],
                       "state": "empty" if not p else "unknown" if sw is None else "up" if ms is not None else "down",
                       "ms": ms, "net": rates_of.get(p.get("host")) if p else None})
     dns_out = []
@@ -1008,6 +1016,7 @@ def test():
     assert len(ports) == 10 and ports[1]["state"] == "empty" and ports[3]["state"] == "up" and ports[5]["state"] == "down"
     assert ports[7]["net"] == next(h["net"] for h in v["map"]["hosts"] if h["id"] == "pve") and ports[9]["uplink"] and ports[10]["sfp"]
     assert ports[8]["poe"] and not ports[9]["poe"]
+    assert ports[7]["model"].startswith("Intel") and ports[4]["mac"] == "e4:30:22:4a:8a:e8" and "mac" not in ports[1]
     d = v["network"]["dns"]
     assert d[0]["led"] == "on" and d[1]["led"] == "warn" and "protection is off" in d[1]["why"]
     s = demo_sources()

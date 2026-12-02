@@ -563,7 +563,7 @@ function portLine(p) { // what's under a port: what answers there, and its traff
   if (p.state === "empty") return "";
   if (p.state === "unknown") return "Not checked";
   if (p.state === "down") return "No answer";
-  return p.net ? rates(p.net, false, true) : `Answers :${p.tcp}`; // connect times are noisy (taken alongside every other source)
+  return p.net ? rates(p.net, false, true) : ""; // up says it all; what answered, and how fast, is in the hover card
 }
 function network(v) {
   const sw = v.network.switch, used = sw.ports.filter((p) => p.state !== "empty"), up = used.filter((p) => p.state === "up").length;
@@ -584,9 +584,10 @@ function network(v) {
           ${sw.ports.map(col).join("")}
         </div>
       </div>
-      <ul class="swp-list">${used.map((p) => `<li class="${p.state}" data-tip="port" data-n="${p.n}"><span class="led ${PORT_LED[p.state] || ""}"></span><b>${p.n}</b>
+      <ul class="swp-list">${used.map((p) => `<li class="${p.state}" data-tip="port" data-n="${p.n}" role="button" tabindex="0"><span class="led ${PORT_LED[p.state] || ""}"></span><b>${p.n}</b>
         <span class="nm"><b class="ellipsis">${esc(p.name)}</b><i>${esc(p.ip)}</i></span><span class="swp-st">${portLine(p)}</span></li>`).join("")}</ul>
     </div>`;
+  if ($("dlg").open && $("dlg").dataset.key?.startsWith("p:")) openPort(+$("dlg").dataset.key.slice(2), true);
   const dn = v.network.dns, answering = dn.filter((d) => d.led && d.led !== "off").length;
   $("dns-meta").textContent = dn.every((d) => d.led == null) ? "Not checked" : `${answering} of ${dn.length} answering`;
   $("dns").classList.toggle("has-bad", dn.some((d) => d.led === "off"));
@@ -614,8 +615,40 @@ function portTip(p) {
   return `<div class="tip-head"><span class="led ${led}"></span><b>Port ${p.sfp ? `${p.n} (SFP)` : p.n}${p.name ? `, ${esc(p.name)}` : ""}</b><span class="chip chip-sm ${chip}">${PORT_WORD[p.state]}</span></div>
     <div class="tip-why">${why}</div>
     ${p.uplink ? `<div class="tip-read">The uplink to the router</div>` : ""}${p.poe ? `<div class="tip-read">PoE+ port</div>` : ""}
+    ${p.ip ? `<div class="tip-addr"><span>IP</span><b>${esc(p.ip)}</b><span>MAC</span><b>${esc(p.mac || "not known")}</b></div>` : ""}
     ${p.state === "up" ? `<div class="tip-read">${p.net ? rates(p.net) : "Traffic isn't measured on this port"}</div>` : ""}
-    ${p.state === "empty" ? "" : `<div class="tip-foot">The switch has no link lights to read, so this is NEXUS connecting to the device every 20 s.</div>`}`;
+    ${p.state === "empty" ? "" : `<div class="tip-foot">Click for details and links.</div>`}`;
+}
+function openPort(n, refresh) {
+  const p = view.network.switch.ports[n - 1], dlg = $("dlg");
+  if (!p || p.state === "empty") return;
+  hideTip();
+  dlg.dataset.key = `p:${n}`;
+  const chip = p.state === "down" ? "bad" : p.state === "up" ? "ok" : "neutral";
+  const copy = (v, what) => v ? `<b class="kv-copy">${esc(v)}<button type="button" class="copy-ip" data-copy="${esc(v)}" aria-label="Copy ${what}" title="Copy">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button></b>` : "<b>Not known</b>";
+  const kind = [p.poe && "PoE+", p.uplink && "the uplink to the router", p.sfp && "SFP"].filter(Boolean).join(", ");
+  const why = p.state === "unknown" ? "NEXUS couldn't run its checks, so this port's state isn't known."
+    : p.state === "down" ? `Nothing answered on ${p.what} (:${p.tcp}). Unplugged, off or crashed: an unmanaged switch can't say which.`
+    : `${p.what} (:${p.tcp}) answered, ${p.ms} ms to connect.`;
+  $("dlg-body").innerHTML = `
+    <header class="dlg-head"><span class="ico port-ico ${p.state}">${p.sfp ? CAGE : SOCKET}<b>${p.n}</b></span>
+      <div class="txt"><div class="dlg-title">${esc(p.name)}</div><div class="ad">Port ${p.n} on the switch${kind ? `, ${esc(kind)}` : ""}</div>
+        ${p.model ? `<div class="model">${esc(p.model)}</div>` : ""}</div>
+      <span class="chip ${chip}"><span class="chip-dot"></span>${PORT_WORD[p.state]}</span>
+      <button type="button" class="icon-x" data-close aria-label="Close">×</button></header>
+    <p class="dlg-why"><span class="led ${PORT_LED[p.state] || ""}"></span>${esc(why)}</p>
+    <ul class="kv-mini port-kv">
+      <li><span>IP address</span>${copy(p.ip, "IP address")}</li>
+      <li><span>MAC address</span>${copy(p.mac, "MAC address")}</li>
+      <li><span>Checked on</span><b>${esc(p.what)}, TCP ${p.tcp}</b></li>
+      <li><span>Traffic</span><b>${p.net ? rates(p.net) : "Not measured on this port"}</b></li>
+    </ul>
+    <p class="muted port-note">The switch has no link lights to read, so the light is NEXUS connecting to ${esc(p.ip)} every 20 s.</p>
+    <footer class="dlg-foot">${(p.links || []).map(([t, u]) => `<a class="btn small secondary" href="${esc(u)}">${esc(t)}</a>`).join("")}
+      ${p.host ? `<button type="button" class="btn small secondary" data-machine="h:${esc(p.host)}">${esc(p.name)} details</button>` : ""}
+      <span class="spacer"></span><span class="muted mono" style="font-size:10.5px">ESC TO CLOSE</span></footer>`;
+  if (!refresh && !dlg.open) dlg.showModal();
 }
 function switchTip() {
   const sw = view.network.switch;
@@ -947,10 +980,16 @@ document.addEventListener("click", (e) => {
   if (closing) { closing.close(); return; }
   const n = e.target.closest(".gnode[data-node], .hostcard-head[data-node], .mcard[data-node]");
   if (n) showMachine(n.dataset.node);
+  const port = e.target.closest(".swp-port, .swp-list li");
+  if (port) openPort(+port.dataset.n);
+  const m = e.target.closest("[data-machine]");
+  if (m) openNode(m.dataset.machine);
 });
 document.addEventListener("keydown", (e) => {
   const n = e.target.closest?.(".gnode[data-node]");
   if (n && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showMachine(n.dataset.node); }
+  const li = e.target.closest?.(".swp-list li");
+  if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openPort(+li.dataset.n); }
 });
 
 // ---------- Willow: the conversation, jobs and plan usage
