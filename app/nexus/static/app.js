@@ -684,11 +684,32 @@ function ctrs(n) {
   return `<span class="ctrs" aria-label="${n.ctrs.length} containers">${n.ctrs.map((c) =>
     `<i class="${esc(c.state)}" title="${esc(c.name)}: ${esc(c.status || CTR_WORD[c.state] || "")}${c.health ? ` (${esc(c.health)})` : ""}"></i>`).join("")}</span>`;
 }
-function flowStyle(n) { // faster, brighter dashes for busier links; a slow faint trail when it's nearly idle
+const BUSY = 20000; // bytes/s: below this a link is idle (grey, still); above it green with a pulse, faster when busier
+function flowStyle(n) {
   const r = n ? n.down + n.up : 0;
-  if (r < 200) return { dur: 7, op: 0.3, idle: true };
-  const lg = Math.log10(r / 100);
-  return { dur: Math.max(0.3, 3.4 - 0.62 * lg).toFixed(2), op: Math.min(1, 0.5 + 0.12 * lg).toFixed(2), rev: n.up > n.down };
+  if (r < BUSY) return { idle: true };
+  const lg = Math.log10(r / BUSY);
+  return { dur: Math.max(0.8, 4.5 - 1.1 * lg).toFixed(2), op: Math.min(1, 0.6 + 0.12 * lg).toFixed(2), rev: n.up > n.down };
+}
+// an M x y + H/V path with its bends rounded off
+function rounded(d, R = 8) {
+  const p = [], t = d.match(/[MHV]|-?[\d.]+/g);
+  for (let i = 0; i < t.length;) {
+    const c = t[i++], last = p[p.length - 1];
+    if (c === "M") p.push([+t[i++], +t[i++]]);
+    else if (c === "H") p.push([+t[i++], last[1]]);
+    else p.push([last[0], +t[i++]]);
+  }
+  let out = `M${p[0][0]} ${p[0][1]}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const [a, b, c] = [p[i - 1], p[i], p[i + 1]];
+    const r = Math.min(R, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, Math.hypot(c[0] - b[0], c[1] - b[1]) / 2);
+    const to = (q) => { const L = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1; return [b[0] + ((q[0] - b[0]) / L) * r, b[1] + ((q[1] - b[1]) / L) * r]; };
+    const [s, e] = [to(a), to(c)];
+    out += ` L${s[0]} ${s[1]} Q${b[0]} ${b[1]} ${e[0]} ${e[1]}`;
+  }
+  const z = p[p.length - 1];
+  return `${out} L${z[0]} ${z[1]}`;
 }
 const sum = (list) => list.reduce((a, n) => ({ down: a.down + (n?.down || 0), up: a.up + (n?.up || 0) }), { down: 0, up: 0 });
 // Wide screens: the centre column never scrolls, so the map is scaled to the room Willow leaves it. It's laid out
@@ -723,39 +744,37 @@ function wires() {
   // positions in the map's own (unscaled) pixels: the svg is inside the scaled map
   const R = (el) => { const r = el.getBoundingClientRect(); return { l: (r.left - T.left) / s, t: (r.top - T.top) / s, r: (r.right - T.left) / s, b: (r.bottom - T.top) / s, cx: ((r.left + r.right) / 2 - T.left) / s, cy: ((r.top + r.bottom) / 2 - T.top) / s }; };
   svg.setAttribute("viewBox", `0 0 ${topo.offsetWidth} ${topo.offsetHeight}`);
-  const base = [], flow = [], dots = [];
-  // state: "" a live link (a solid line, with pulses along it paced by its traffic), "quiet" up but nothing measures it
-  // (solid, no pulses), "unknown" no monitor says either way (dashed grey), "down" broken (dashed red)
+  const base = [], hot = [], flow = [], dots = [];
+  // colour means traffic: a busy link is green with a pulse paced by its traffic; an idle or unmeasured one is a thin
+  // grey line, "unknown" (no monitor says either way) dotted grey, "down" dashed red. Busy lines draw last, so a
+  // stretch shared with an idle machine stays green.
   const wire = (d, n, state = "") => {
-    base.push(`<path class="w-base ${state === "down" ? "down" : state === "unknown" ? "unknown" : "up"}" d="${d}"/>`);
-    if (state) return;
-    const f = flowStyle(n);
-    if (!f.idle) flow.push(`<path class="w-flow${f.rev ? " rev" : ""}" d="${d}" style="--dur:${f.dur}s;opacity:${f.op}"/>`);
+    d = rounded(d);
+    const f = state ? { idle: true } : flowStyle(n);
+    if (!f.idle) {
+      hot.push(`<path class="w-base up" d="${d}"/>`);
+      flow.push(`<path class="w-flow${f.rev ? " rev" : ""}" d="${d}" style="--dur:${f.dur}s;opacity:${f.op}"/>`);
+    } else base.push(`<path class="w-base${state === "down" || state === "unknown" ? ` ${state}` : ""}" d="${d}"/>`);
   };
-  const port = (x, y, on) => dots.push(`<circle class="w-port${on ? " on" : ""}" cx="${x}" cy="${y}" r="3.2"/>`);
   const q = (s) => topo.querySelector(s);
   const inet = q('[data-wire="inet"]'), router = q('[data-wire="router"]'), swEl = q('[data-wire="switch"]');
   if (inet && router && swEl) {
     const a = R(inet), rt = R(router), b = R(swEl);
     wire(`M${a.cx} ${a.b} V${rt.t}`, view.map.uplink); // the internet sits above the router, the switch under it
-    port(a.cx, a.b, true); port(rt.cx, rt.t, true);
     const upl = view.network.switch.ports.find((p) => p.uplink);
     wire(`M${rt.cx} ${rt.b} V${b.t}`, null, upl?.state === "down" ? "down" : upl?.state === "up" ? "quiet" : "unknown");
-    port(rt.cx, rt.b, upl?.state === "up"); port(b.cx, b.t, upl?.state === "up");
     // lowest first, so where stacked hosts share the trunk, each stretch shows the state of the host it reaches first
     const all = [...topo.querySelectorAll(".hostcard")], wifi = (h) => view.map.hosts.find((x) => x.id === h.dataset.wire)?.wifi;
     for (const h of all.filter(wifi)) { // Wi-Fi: dashed, off the router's side and round the switch
-      const r = R(h), x = Math.max(r.l + 24, Math.min(r.r - 24, r.cx)), lit = ["on", "warn"].includes(view.map.hosts.find((i) => i.id === h.dataset.wire)?.led);
-      const cls = `w-base wifi${lit ? " lit" : ""}`;
+      const r = R(h), x = Math.max(r.l + 24, Math.min(r.r - 24, r.cx));
+      const cls = "w-base wifi";
       if (x > rt.r + 30) { // room beside the router: across, then down into its top
-        base.push(`<path class="${cls}" d="M${rt.r} ${rt.cy} H${x} V${r.t}"/>`);
+        base.push(`<path class="${cls}" d="${rounded(`M${rt.r} ${rt.cy} H${x} V${r.t}`)}"/>`);
         dots.push(`<text class="w-tag" x="${x - 6}" y="${rt.cy - 6}" text-anchor="end">WI-FI</text>`);
-        port(x, r.t, lit);
       } else { // narrow: out to the right edge, down, and into its side
         const lane = Math.min(topo.offsetWidth - 3, Math.max(rt.r, r.r) + 10), y = r.t + 24;
-        base.push(`<path class="${cls}" d="M${rt.r} ${rt.cy} H${lane} V${y} H${r.r}"/>`);
+        base.push(`<path class="${cls}" d="${rounded(`M${rt.r} ${rt.cy} H${lane} V${y} H${r.r}`)}"/>`);
         dots.push(`<text class="w-tag" x="${lane - 6}" y="${y - 6}" text-anchor="end">WI-FI</text>`);
-        port(r.r, y, lit);
       }
     }
     const hosts = all.filter((h) => !wifi(h)).sort((x, y) => R(y).t - R(x).t);
@@ -771,19 +790,15 @@ function wires() {
           // one straight drop into the top of its lane: the row of other machines is set in from pve's edge so the
           // line runs down the gap on their left without crossing any of them
           wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t}`, info?.net, state);
-          port(x, r.t, lit);
         } else if (r.t - firstTop < 4) { // top row: straight down from the LAN bus
           const x = Math.max(r.l + 24, Math.min(r.r - 24, r.cx));
           wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t}`, info?.net, state);
-          port(x, r.t, lit);
         } else { // stacked under another host: off the same line pve's cable runs down (or a riser on its left), into its side
           const pveCard = topo.querySelector(".hostcard.pve");
           const x = pveCard && R(pveCard).l + 14 < r.l ? R(pveCard).l + 14 : Math.max(4, r.l - 12);
           wire(`M${b.cx} ${b.b} V${busY} H${x} V${r.t + 24} H${r.l}`, info?.net, state);
-          port(r.l, r.t + 24, lit);
         }
       }
-      port(b.cx, b.b, true);
     }
   }
   // inside pve: the lane takes the uplink down to the vmbr0 bridge, the bridge feeds a bus over each row, each guest drops off its row
@@ -803,14 +818,12 @@ function wires() {
     for (const k of keys) {
       const row = rows.get(k).sort((a, b) => a.r.l - b.r.l), y = k - half;
       wire(`M${x0} ${y} H${row[row.length - 1].r.cx}`, sum(row.map((n) => n.g?.net)));
-      port(x0, y, true);
       for (const n of row) {
         wire(`M${n.r.cx} ${y} V${n.r.t}`, n.g?.net, n.g?.state === "down" ? "down" : n.g?.state === "up" ? "" : "unknown");
-        port(n.r.cx, n.r.t, n.g?.state === "up");
       }
     }
   }
-  svg.innerHTML = base.join("") + flow.join("") + dots.join("");
+  svg.innerHTML = base.join("") + hot.join("") + flow.join("") + dots.join("");
 }
 new ResizeObserver(() => requestAnimationFrame(wires)).observe(document.documentElement);
 

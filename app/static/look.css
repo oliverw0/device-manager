@@ -125,7 +125,7 @@ button, .btn, a.btn { border-radius: var(--radius); }
   -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
 }
 .sec, .panel, .fleet-card { border-radius: 22px; }
-.sec .item, .panel .item, .sec .tile, .panel .tile { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; background: rgba(255, 255, 255, 0.05); }
+.sec .item, .container-item, .upd-card, .panel .stack-item, .sec .stack-item, .panel .item, .sec .tile, .panel .tile { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; background: rgba(255, 255, 255, 0.05); }
 .add-dialog, .confirm-dialog, .drawer, .nx-dialog, dialog {
   background: rgba(22, 25, 30, 0.72); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
   border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: var(--glass-edge);
@@ -219,3 +219,9 @@ main.container.nxs-loading .subtabs ~ *, main.container.nxs-loading .device-tabs
   .client-banner .attn-x { grid-area: 1 / 3; margin-top: -4px; }
   .client-banner > button:not(.attn-x), .client-banner .cb-note { grid-area: 2 / 2 / 3 / 4; justify-self: start; }
 }
+
+/* the update progress: the board's thin bar, the percentage beside the label instead of on the bar */
+.upd-meter.meter.wide { height: 4px; border: 0; border-radius: var(--radius); background: var(--well); }
+.upd-meter .meter-fill.ok { box-shadow: none; border-radius: var(--radius); }
+.upd-pct { margin-left: auto; font: 500 12px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.upd-pct + .upd-dismiss { margin-left: 0; }

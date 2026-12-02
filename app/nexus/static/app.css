@@ -224,20 +224,18 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 .legend .led { width: 7px; height: 7px; }
 .legend .lg-units { margin-left: auto; }
 .lg-flow { width: 22px; height: 2px; background: linear-gradient(90deg, var(--green-dim) 0 7px, var(--green) 7px 13px, var(--green-dim) 13px); display: inline-block; }
-.lg-up { width: 22px; height: 2px; background: var(--green-dim); display: inline-block; }
+.lg-quiet { width: 22px; height: 1px; background: #39413d; display: inline-block; }
 .lg-idle { width: 22px; height: 2px; background: repeating-linear-gradient(90deg, #4a525e 0 2px, transparent 2px 7px); display: inline-block; }
-/* wires: a link that's up is a solid line (pulses run along it when it carries traffic); only unknown and down links are dashed */
-.w-base { fill: none; stroke: #4a525e; stroke-width: 2; }
-.w-base.up { stroke: var(--green-dim); }
+/* wires: colour means traffic. Busy links are green with a pulse; idle and unmeasured ones thin grey; unknown dotted, down dashed red */
+.w-base { fill: none; stroke: #39413d; stroke-width: 1.2; }
+.w-base.up { stroke: var(--green-dim); stroke-width: 1.5; }
 .w-base.unknown { stroke-dasharray: 2 5; }
 .w-base.down { stroke: var(--red-line); stroke-dasharray: 4 4; }
-.w-flow { fill: none; stroke: var(--green); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 6 30; filter: drop-shadow(0 0 2px rgba(55, 224, 106, 0.7)); animation: flow var(--dur, 2s) linear infinite; }
+.w-flow { fill: none; stroke: var(--green); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 14 126; animation: flow var(--dur, 2s) linear infinite; }
 .w-bridge { fill: var(--panel); stroke: var(--green); stroke-width: 1.5; }
 .w-flow.rev { animation-direction: reverse; }
-@keyframes flow { to { stroke-dashoffset: -36; } }
+@keyframes flow { to { stroke-dashoffset: -140; } }
 .w-tag { font: 600 10px var(--font-mono); fill: var(--muted); letter-spacing: 0.08em; }
-.w-port { fill: var(--panel); stroke: #4a525e; stroke-width: 1.5; }
-.w-port.on { fill: var(--green); stroke: var(--green); }
 
 /* ---------- Willow ---------- */
 /* the centre never scrolls: Willow is a fixed, compact height and the map takes the rest, scaled to fit it (fitMap in
@@ -813,7 +811,6 @@ body[data-view="overview"] .v-overview, body[data-view="network"] .v-network, bo
 .sw-mini i.down { background: var(--red); }
 .sw-mini i.empty { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); }
 .w-base.wifi { stroke-dasharray: 5 5; }
-.w-base.wifi.lit { stroke: var(--green-dim); }
 
 /* both AdGuards: the light is a real lookup, the numbers are AdGuard's own */
 .dns-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }

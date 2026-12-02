@@ -873,11 +873,11 @@ function syncCards(container, trackers, inOverlay) {
 function patchRunningCard(el, t) {
   const job = t.job || {};
   const stage = el.querySelector(".upd-stage");
-  const text = (job.stage || "Working…") + (job.eta_seconds != null ? ` · ~${fmtEta(job.eta_seconds)} left` : "");
+  const text = (job.stage || "Working…") + (job.eta_seconds != null ? `, about ${fmtEta(job.eta_seconds)} left` : "");
   if (stage && stage.textContent !== text) stage.textContent = text;
   if (job.percent === null || job.percent === undefined) return;
   const fill = el.querySelector(".meter-fill");
-  const label = el.querySelector(".meter-label");
+  const label = el.querySelector(".upd-pct");
   if (fill) fill.style.width = job.percent + "%";
   if (label) label.textContent = job.percent + "%";
 }
@@ -954,14 +954,13 @@ function updCardHtml(t, inOverlay) {
   }
   const indet = job.percent === null || job.percent === undefined;
   const pct = indet ? 0 : job.percent;
-  const eta = job.eta_seconds != null ? ` · ~${fmtEta(job.eta_seconds)} left` : "";
+  const eta = job.eta_seconds != null ? `, about ${fmtEta(job.eta_seconds)} left` : "";
   const hide = t.kind === "download" ? `<button class="term-btn upd-dismiss" title="Hide" onclick="dismissTracker('${t.key}')">✕</button>` : "";
   return `<div class="upd-card"><div class="upd-head"><span class="upd-spin"></span>` +
-    `<span class="upd-label">${label}</span>${hide}</div>` +
+    `<span class="upd-label">${label}</span>${indet ? "" : `<span class="upd-pct">${pct}%</span>`}${hide}</div>` +
     `<div class="upd-stage">${escapeHtml(job.stage || "Working…")}${eta}</div>` +
     `<div class="meter wide upd-meter${indet ? " indet" : ""}">` +
-    `<div class="meter-fill ok" style="width:${indet ? 38 : pct}%"></div>` +
-    `${indet ? "" : `<span class="meter-label">${pct}%</span>`}</div></div>`;
+    `<div class="meter-fill ok" style="width:${indet ? 38 : pct}%"></div></div></div>`;
 }
 
 // Re-attach to any running job on page load (survives a hard reload too).
