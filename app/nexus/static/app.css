@@ -510,7 +510,6 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 .show-more:hover { color: var(--text-strong); border-color: var(--green-line); }
 #warnings .sub-head:first-child { margin-top: 14px; }
 .rail-left, .rail-right { overflow: hidden; }
-.sec-services { flex: none; }
 
 /* ---------- shorter screens: a tighter map so the centre still fits without scrolling ---------- */
 @media (max-height: 1000px) and (min-width: 1361px) {
@@ -520,7 +519,6 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 }
 @media (max-height: 860px) and (min-width: 1361px) {
   .hostcard-head .model { display: none; }
-  .sec-services .svc-grid { gap: 4px; }
 }
 @media (max-width: 1360px) {
   /* the right rail keeps its own scroll (it's sticky beside the centre); its section takes its full height rather than
@@ -537,12 +535,6 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 
 /* wide screens: one-line service tiles (icon + name) so Media below gets room; the address is in the hover card */
 @media (min-width: 1361px) {
-  .sec-services .tile { padding: 5px 7px; gap: 8px; }
-  .sec-services .tile .ad { display: none; }
-  .sec-services .ico { width: 26px; height: 26px; }
-  .sec-services .ico img { width: 17px; height: 17px; }
-  .sec-services .svc-group + .svc-group { margin-top: 10px; }
-  .sec-services .svc-grid { gap: 5px; }
 }
 .pane-foot { margin: 12px 0 2px; padding-top: 8px; border-top: 1px solid var(--border); }
 
@@ -571,7 +563,6 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 }
 /* short screens: Services scrolls inside itself so Media always keeps room */
 @media (min-width: 1361px) {
-  .sec-services { flex: 0 1 auto; min-height: 160px; overflow-y: auto; }
   .tabbed.media { flex: 1 0 300px; }
 }
 
@@ -610,9 +601,6 @@ button.jump:hover { border-color: var(--green-dim); }
 .nexus[data-view="apps"] .core, .nexus[data-view="apps"] .rail-right { display: none; }
 .nexus[data-view="apps"] .deck { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left"; }
 .nexus[data-view="apps"] .rail-left { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--gap); align-items: stretch; overflow: hidden; }
-.nexus[data-view="apps"] .sec-services { overflow-y: auto; min-height: 0; }
-.nexus[data-view="apps"] .sec-services .tile .ad { display: block; }
-.nexus[data-view="apps"] .sec-services .svc-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .nexus[data-view="apps"] .tabbed.media { min-height: 0; }
 @media (max-width: 1360px) {
   .nexus[data-view="apps"] .rail-left { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
@@ -670,59 +658,12 @@ button.jump:hover { border-color: var(--green-dim); }
 .qlink:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .qlink .led { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; }
 
-/* ---------- the board's Resources: pve. Three rows, a dial beside its own graph ---------- */
-.sec-res { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 12px; }
-.res-host { font: 600 10px var(--font-mono); letter-spacing: 0.12em; color: var(--muted); white-space: nowrap; }
-.metal { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.rrow { display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 14px; min-height: 0; }
-.rrow + .rrow { border-top: 1px solid var(--border); padding-top: 10px; }
-.dial { display: flex; align-items: center; gap: 14px; min-height: 0; }
-/* the ring is as tall as its row (up to 130px) and square; its number scales with it */
-.d-ring { position: relative; height: 100%; max-height: 130px; aspect-ratio: 1; flex: none; container-type: size; cursor: default; }
-.d-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-.g-track { fill: none; stroke: var(--well); stroke-width: 9; }
-.g-arc { fill: none; stroke: var(--text); stroke-width: 9; stroke-linecap: round; opacity: 0.7; transition: stroke-dasharray 0.6s; }
-.d-ring.on .g-arc { stroke: var(--green); opacity: 1; filter: drop-shadow(0 0 4px rgba(55, 224, 106, 0.45)); }
-.d-ring.warn .g-arc { stroke: var(--amber); opacity: 1; }
-.d-ring.bad .g-arc { stroke: var(--red); opacity: 1; }
-.g-val { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.g-val b { font: 600 24cqh var(--font-mono); color: var(--text-strong); letter-spacing: -0.03em; }
-.g-val i { font: 500 11cqh var(--font-mono); color: var(--muted); font-style: normal; margin: 6cqh 0 0 1px; }
-.d-ring.on .g-val b { color: var(--green); }
-.d-ring.warn .g-val b { color: var(--amber); }
-.d-ring.bad .g-val b { color: var(--red); }
-.d-txt { min-width: 0; }
-.g-lbl { font: 600 11px var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-strong); }
-.g-sub { margin-top: 3px; font: 11px var(--font-mono); color: var(--muted); }
-.ch { position: relative; min-height: 0; }
-.ch svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.c-grid { stroke: var(--border); stroke-width: 1; }
-.c-ax { fill: var(--faint); font: 10px var(--font-mono); }
-.c-line { fill: none; stroke: var(--green); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.c-area { fill: var(--green-tint); stroke: none; }
-.c-hair line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-.c-hair circle { fill: var(--green); stroke: var(--panel); stroke-width: 2; }
-.ch-tip { position: absolute; z-index: 2; pointer-events: none; min-width: 130px; padding: 7px 9px; background: var(--panel-2); border: 1px solid var(--border-strong);
-  border-radius: var(--radius); box-shadow: var(--shadow-overlay); font: 11px var(--font-mono); color: var(--text); }
-.ch-tip .t-time { color: var(--muted); margin-bottom: 3px; }
-.ch-tip div:not(.t-time) { display: flex; }
-.ch-tip b { margin-left: auto; padding-left: 14px; color: var(--text-strong); font-weight: 600; }
 /* Willow back to a compact, fixed height under them */
 @media (min-width: 1361px) { .nexus[data-view="board"] .sec-willow { height: clamp(250px, 30vh, 340px); } }
-@media (max-width: 1360px) {
-  .sec-res, .metal { flex: none; }
-  .rrow { height: 120px; }
-}
-@media (max-width: 760px) {
-  .rrow { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .dial { height: 96px; }
-  .mrow .ch { height: 110px; }
-}
 
 /* ---------- apps & media: the map on top, every service under it, media down the right ---------- */
 .nexus[data-view="apps"] .rail-left { grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "map media" "svc media"; }
 .nexus[data-view="apps"] .sec-map { grid-area: map; }
-.nexus[data-view="apps"] .sec-services { grid-area: svc; }
 .nexus[data-view="apps"] .tabbed.media { grid-area: media; }
 @media (max-width: 1360px) {
   .nexus[data-view="apps"] .rail-left { grid-template-rows: none; grid-template-areas: "map map" "svc media"; }
@@ -751,7 +692,7 @@ button.jump:hover { border-color: var(--green-dim); }
   grid-template-columns: none; grid-template-areas: none;
 }
 .view { display: none; flex: 1 1 auto; min-height: 0; gap: var(--gap); }
-body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-view="media"] .v-media, body[data-view="willow"] .v-willow { display: grid; }
+body[data-view="overview"] .v-overview, body[data-view="network"] .v-network, body[data-view="media"] .v-media, body[data-view="willow"] .v-willow { display: grid; }
 .view > .sec { margin: 0; min-width: 0; }
 /* a card whose list scrolls inside it */
 .sec-needs, .sec-todo, .sec-watch, .sec-reqs { display: flex; flex-direction: column; min-height: 0; }
@@ -797,19 +738,99 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
 .pd .d-txt { min-width: 0; }
 .pd .g-sub { font-size: 11.5px; }
 
-/* ---------- Lab: the map and every service on the left, pve's dials and graphs on the right ---------- */
-/* the map gets the whole left side, tall rather than one long strip; pve's graphs and the services share the right */
-.v-lab {
+/* ---------- Network: the map down the left at full height (it never scrolls), the switch's front panel and both
+   AdGuards down the right ---------- */
+.v-network {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
-  grid-template-areas: "map res" "map svc" "foot foot";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "map sw" "map dns" "foot foot";
 }
-.v-lab #map { grid-area: map; }
-.v-lab #resources { grid-area: res; }
-.v-lab #services { grid-area: svc; overflow-y: auto; min-height: 0; }
-.v-lab #foot { grid-area: foot; }
-.v-lab .sec-services .tile .ad { display: block; }
-.v-lab .sec-services .svc-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.v-network #switch { grid-area: sw; }
+.v-network #map { grid-area: map; }
+.v-network #dns { grid-area: dns; align-self: start; }
+.v-network #foot { grid-area: foot; }
+
+/* the switch, drawn as its front panel: a light and a socket per port, what's plugged in under each */
+.swp-face { display: flex; align-items: stretch; gap: 18px; padding: 12px 16px; background: linear-gradient(180deg, var(--panel-2), var(--well));
+  border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -2px 0 rgba(0, 0, 0, 0.35); }
+.sec-sub { font: 500 11px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.swp-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)) minmax(0, 1.25fr); column-gap: 8px; row-gap: 4px; }
+.swp-poe, .swp-up { grid-row: 1; padding-bottom: 3px; border-bottom: 1px solid var(--border-strong); text-align: center;
+  font: 600 9.5px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; }
+.swp-port { grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 6px 2px 8px; margin: 0;
+  background: none; border: 1px solid transparent; border-radius: var(--radius); color: var(--text); font: inherit; cursor: default; }
+.swp-port:not(.empty) { cursor: pointer; }
+.swp-port:not(.empty):hover { background: var(--panel-hover); border-color: var(--green-edge); }
+.swp-port:not(.empty):hover .sock { transform: translateY(-1px); }
+.sock { transition: transform 0.15s; }
+.swp-list li { cursor: pointer; }
+.swp-list li:hover { background: var(--panel-hover); }
+/* every data-tip on the board names a hover card (app.js), not text for the bundle's own little label */
+.nexus [data-tip]::before, .nexus [data-tip]::after { content: none; }
+.tip-addr { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin-top: 6px; font: 11px var(--font-mono); }
+.tip-addr span { color: var(--muted); }
+.tip-addr b { color: var(--text-strong); font-weight: 500; }
+.port-kv { margin-top: 14px; gap: 8px; }
+.port-ico { position: relative; width: 46px; height: 46px; }
+.port-ico .sock { width: 30px; }
+.port-ico.up .s-body { stroke: var(--green-dim); }
+.port-ico.down .s-body { stroke: var(--red-line); }
+.port-ico b { position: absolute; right: -6px; bottom: -6px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center;
+  border-radius: 9px; background: var(--panel-2); border: 1px solid var(--border-strong); font: 600 10.5px var(--font-mono); color: var(--text-strong); }
+.port-kv li { align-items: center; font-size: 12px; }
+.port-kv b { font-size: 12.5px; }
+.kv-copy { display: inline-flex; align-items: center; gap: 2px; }
+.port-note { margin: 12px 0 0; font-size: 12px; }
+.swp-port:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.swp-top { display: flex; align-items: center; gap: 6px; font: 600 11px var(--font-mono); color: var(--muted); }
+.swp-top .led { width: 7px; height: 7px; }
+.sock { width: 100%; max-width: 54px; height: auto; }
+.sock .s-body { fill: #0b0d0e; stroke: var(--border-strong); stroke-width: 1.2; }
+.sock .s-pins { fill: none; stroke: #7a6a3a; stroke-width: 1.1; }
+.swp-port.up .s-body { stroke: var(--green-dim); }
+.swp-port.down .s-body { stroke: var(--red-line); }
+.swp-port.empty .sock, .swp-port.unknown .sock { opacity: 0.45; }
+.swp-lbl { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; line-height: 1.3; text-align: center; }
+.swp-lbl b { max-width: 100%; font: 600 11px var(--font-mono); color: var(--text-strong); }
+.swp-lbl > span { max-width: 100%; font: 10.5px var(--font-mono); color: var(--muted); }
+.swp-port.empty .swp-lbl b { color: var(--faint); font-weight: 500; }
+.swp-lbl > .swp-st { font-size: 10px; overflow: visible; }
+.swp-st .rates { flex-direction: column; align-items: center; gap: 0; font-size: 10px; }
+.swp-port.down .swp-st, .swp-list .down .swp-st { color: var(--red); }
+.swp-list { display: none; list-style: none; margin: 10px 0 0; padding: 0; }
+.swp-list li { display: grid; grid-template-columns: 8px 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 2px; border-top: 1px solid var(--border); font: 12px var(--font-mono); }
+.swp-list li:first-child { border-top: 0; }
+.swp-list li .led { width: 7px; height: 7px; }
+.swp-list .nm { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.swp-list .nm b { color: var(--text-strong); font-weight: 600; }
+.swp-list .nm i { font-style: normal; font-size: 10.5px; color: var(--muted); }
+.swp-list .swp-st { font-size: 11px; color: var(--muted); text-align: right; }
+.swp-list .swp-st .rates { align-items: flex-end; }
+/* the map: the switch under the router, a light per port */
+.sw-mini { display: flex; gap: 3px; margin-top: 5px; }
+.sw-mini i { width: 7px; height: 7px; border-radius: 1px; background: var(--border-strong); }
+.sw-mini i.up { background: var(--green); }
+.sw-mini i.down { background: var(--red); }
+.sw-mini i.empty { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.w-base.wifi { stroke-dasharray: 5 5; }
+.w-base.wifi.lit { stroke: var(--green-dim); }
+
+/* both AdGuards: the light is a real lookup, the numbers are AdGuard's own */
+.dns-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.dns-card { display: flex; flex-direction: column; gap: 3px; padding: 11px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); }
+a.dns-card:hover { text-decoration: none; border-color: var(--border-strong); background: var(--panel-hover); }
+.dns-head { display: flex; align-items: center; gap: 8px; }
+.dns-head b { flex: 1; font: 600 12.5px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-strong); }
+.dns-head .led { width: 8px; height: 8px; flex: none; }
+.dns-ms { font: 11px var(--font-mono); color: var(--muted); }
+.dns-sub { font: 10.5px var(--font-mono); color: var(--muted); }
+.dns-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 7px; }
+.dns-stats span { display: flex; flex-direction: column; min-width: 0; }
+.dns-stats b { font: 600 15px var(--font-mono); color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.dns-stats i { font: normal 10px var(--font-mono); color: var(--muted); }
+.dns-why { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.dns-why.warn { color: var(--amber); }
+.dns-why.bad { color: var(--red); }
 
 /* ---------- Media: watching and requests side by side ---------- */
 .v-media { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -825,7 +846,7 @@ body[data-view="overview"] .v-overview, body[data-view="lab"] .v-lab, body[data-
   /* a long list of things that need you scrolls inside its card, so your to-do list stays close by */
   .sec-needs .sec-body { max-height: 55vh; overflow-y: auto; }
   .v-overview { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "needs needs" "links links" "mach mach" "pve todo"; }
-  .v-lab { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "map" "res" "svc" "foot"; }
+  .v-network { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "sw" "dns" "map" "foot"; }
   .v-willow .sec-willow { min-height: 560px; }
 }
 @media (max-width: 960px) {
@@ -1039,4 +1060,15 @@ body.nexus[data-view="overview"] .nxs-top .nxs-clock, body.nexus[data-view="over
 @media (max-width: 760px) {
   .ov-hero { gap: 16px; }
   .hero-clock, .hero-cal { width: 100%; }
+}
+/* phones: the front panel shrinks to its lights and sockets; what's plugged in is a list under it */
+@media (max-width: 760px) {
+  .swp-face { padding: 10px; }
+  .swp-lbl { display: none; }
+  .swp-grid { column-gap: 3px; }
+  .swp-poe, .swp-up { font-size: 8px; letter-spacing: 0.04em; }
+  .swp-port { padding: 4px 0; gap: 4px; }
+  .swp-top { font-size: 10px; }
+  .swp-top .led { display: none; }
+  .swp-list { display: block; }
 }

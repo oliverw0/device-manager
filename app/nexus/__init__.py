@@ -19,6 +19,7 @@ _SECRETS = {
     "seerr-key": lambda: settings.seerr_key,
     "jellyfin-key": lambda: settings.jellyfin_key,
     "ha-token": lambda: settings.ha_token,
+    "adguard": lambda: settings.adguard_login,
 }
 
 

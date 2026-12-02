@@ -116,6 +116,8 @@ class Settings(BaseSettings):
     seerr_key: str = ""
     jellyfin_key: str = ""
     ha_token: str = ""
+    # AdGuard Home's login ("user:password", the same on both copies), for the Network tab's DNS numbers.
+    adguard_login: str = ""
     nexus_demo: bool = False
     # A read-only status page at /status/public, outside the login: check
     # names and uptime only, no addresses or device names.

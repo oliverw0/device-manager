@@ -122,10 +122,10 @@ function hud(v) {
 // The weather in the top bar, and its card, are /static/weather.js (shared with the other pages).
 
 // ---------- two screens: the board, and apps & media (the switch beside NEXUS in the top bar)
-const VIEWS = ["overview", "lab", "media", "willow"];
+const VIEWS = ["overview", "network", "media", "willow"];
 function route() {
   const h = location.hash.slice(1);
-  const view = VIEWS.includes(h) ? h : h === "apps" ? "lab" : "overview";
+  const view = VIEWS.includes(h) ? h : h === "apps" || h === "lab" || h === "map" ? "network" : "overview"; // old links
   document.body.dataset.view = view;
   document.querySelectorAll("#board-tabs a").forEach((a) => {
     const on = a.dataset.v === view;
@@ -133,7 +133,7 @@ function route() {
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   requestAnimationFrame(() => {
-    if (view === "lab") { mapFitKey = ""; wires(); drawCharts(); }
+    if (view === "network") { mapFitKey = ""; wires(); }
     if (view === "willow") fitJobs();
   });
   scrollTo(0, 0);
@@ -150,7 +150,7 @@ route();
     if (x0 === null) return;
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
     x0 = null;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6 || e.target.closest(".topo, .ch, input, textarea")) return;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.6 || e.target.closest(".topo, input, textarea")) return;
     const i = VIEWS.indexOf(document.body.dataset.view) + (dx < 0 ? 1 : -1);
     if (i >= 0 && i < VIEWS.length) location.hash = `#${VIEWS[i]}`;
   }, { passive: true });
@@ -162,7 +162,7 @@ const CATS = [
   ["Home & apps", ["Home Assistant", "Frigate", "Willow", "Galley", "Lobby"]],
   ["Infrastructure", ["Proxmox", "Backup Server", "DSM", "Router", "AdGuard Home", "Proxy Manager", "Authentik", "Portainer"]],
 ];
-// the ones on the board's Links; every app stays on Apps & media
+// the ones on the Overview's links
 const PINNED = new Set(["Plex", "Jellyfin", "Seerr", "Sonarr", "Radarr", "qBittorrent", "Home Assistant", "Frigate", "Willow", "Galley",
   "Lobby", "Proxmox", "DSM", "Router", "AdGuard Home", "Proxy Manager", "Authentik"]);
 // An app's own light: its own problems (a stuck episode is Sonarr's) plus anything machine-wide (offline, a full disk),
@@ -186,157 +186,26 @@ function allServices(v) {
 function where(host, url) { // "plex.wiles.au" for a proxied name, else "servarr :8989"
   try { const u = new URL(url); return u.hostname.endsWith("wiles.au") ? u.hostname : `${host}${u.port ? ` :${u.port}` : ""}`; } catch { return host; }
 }
-function services(v) {
-  const all = allServices(v), byName = new Map(all.map((s) => [s.name, s]));
-  const seen = new Set();
-  let html = "";
-  for (const [cat, names] of CATS) {
-    const list = names.map((n) => byName.get(n)).filter(Boolean);
-    list.forEach((s) => seen.add(s.name));
-    html += group(cat, list);
-  }
-  const rest = all.filter((s) => !seen.has(s.name));
-  if (rest.length) html += group("Other", rest);
-  $("svc").innerHTML = html;
-  $("svc-meta").textContent = `${all.length} LINKS`;
-  // the board's Links: the everyday apps as icons, grouped the same way; the name and light are in the hover card
+function services(v) { // the Overview's links: the everyday apps as icons, grouped; the name and light are in the hover card
+  const byName = new Map(allServices(v).map((s) => [s.name, s]));
   $("qlinks").innerHTML = CATS.map(([cat, names]) => {
     const list = names.filter((n) => PINNED.has(n)).map((n) => byName.get(n)).filter(Boolean);
     return list.length ? `<div class="qgroup" style="--n:${list.length}"><div class="svc-group-head">${esc(cat)}</div><div class="qrow">${list.map((s) =>
       `<a class="qlink" href="${esc(s.url)}" aria-label="${esc(s.name)}" ${s.node ? `data-node="${s.node}"` : `data-tip="${s.tip}"`} data-open="${esc(s.name)}" data-where="${esc(s.where)}">
          ${icon(s.icon, s.name)}<span class="ql-nm">${esc(s.name)}</span>${s.led && s.led !== "on" ? `<span class="led ${s.led}"></span>` : ""}</a>`).join("")}</div></div>` : "";
   }).join("");
-  filterServices();
-}
-function group(cat, list) {
-  return `<div class="svc-group"><div class="svc-group-head">${esc(cat)}</div><div class="svc-grid">${list.map((s) =>
-    `<a class="tile" href="${esc(s.url)}" data-q="${esc(`${s.name} ${s.where}`.toLowerCase())}" ${s.node ? `data-node="${s.node}"` : `data-tip="${s.tip}"`} data-open="${esc(s.name)}" data-where="${esc(s.where)}">
-       ${icon(s.icon, s.name)}<span class="txt"><span class="nm ellipsis">${esc(s.name)}</span><span class="ad ellipsis">${esc(s.where)}</span></span>
-       ${s.led ? `<span class="led ${s.led}"></span>` : ""}</a>`).join("")}</div></div>`;
 }
 
-// ---------- resources: pve. Three rows, each a dial beside its own graph: CPU, memory, power. From Pulse's records
-// for proxmox-host (api/pve, every 60 s). CPU and memory dials are grey until 80% (amber) and 90% (red), the Disks
-// lamp's rule; the power dial is green, full at pve's highest draw in the last 24 h. Graph lines are green and break
-// at gaps (more than 3 times the usual spacing between readings), so outages show.
-const PVE = { v: null, hours: 6, plot: null };
-const METRICS = [["cpu", "CPU", 1], ["mem", "Memory", 2], ["w", "Power", 3]]; // key, label, column in history rows
+// ---------- pve's readings (api/pve, every 60 s), for the Overview's gauges. CPU and memory light amber from 80% and red
+// from 90%, the Disks lamp's rule
+const PVE = { v: null };
 const level = (p) => p >= 90 ? "bad" : p >= 80 ? "warn" : "";
-function bytes(n) {
-  if (n == null) return "";
-  return n >= 1e12 ? `${(n / 1e12).toFixed(n >= 1e13 ? 0 : 1)} TB` : `${(n / 1e9).toFixed(n >= 1e11 ? 0 : 1)} GB`;
-}
-const hhmm = (t) => new Date(t * 1000).toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false });
 async function pollPve() {
   if (document.hidden) return;
-  try { const r = await fetch("api/pve", { cache: "no-store" }); if (r.ok) { PVE.v = await r.json(); metal(); } }
+  try { const r = await fetch("api/pve", { cache: "no-store" }); if (r.ok) { PVE.v = await r.json(); cluster(); } }
   catch { /* keeps the last good one */ }
 }
 const peakW = (v) => Math.max(v.watts || 0, ...v.history.map((r) => r[3] || 0));
-function dial(key, label, frac, shown, unit, sub, cls) {
-  const C = 2 * Math.PI * 42;
-  return `<div class="d-ring ${cls}" data-tip="pve-dial" data-open="${esc(label)}" data-k="${key}">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="g-track" cx="50" cy="50" r="42"/>
-        ${frac == null ? "" : `<circle class="g-arc" cx="50" cy="50" r="42" stroke-dasharray="${(Math.max(0.005, Math.min(1, frac)) * C).toFixed(1)} ${C.toFixed(1)}"/>`}</svg>
-      <div class="g-val"><b>${shown}</b><i>${unit}</i></div></div>
-    <div class="d-txt"><div class="g-lbl">${esc(label)}</div><div class="g-sub">${esc(sub)}</div></div>`;
-}
-function metal() {
-  const v = PVE.v;
-  if (!v) return;
-  const pct = (p) => p == null ? "–" : Math.round(p);
-  const peak = peakW(v);
-  const dials = {
-    cpu: dial("cpu", "CPU", v.cpu == null ? null : v.cpu / 100, pct(v.cpu), "%", v.cores ? `${v.cores} threads` : "", level(Math.round(v.cpu ?? 0))),
-    mem: dial("mem", "Memory", v.mem.pct == null ? null : v.mem.pct / 100, pct(v.mem.pct), "%",
-      v.mem.total ? `${bytes(v.mem.used)} of ${bytes(v.mem.total)}` : "", level(Math.round(v.mem.pct ?? 0))),
-    w: dial("w", "Power", v.watts == null || !peak ? null : v.watts / peak, v.watts == null ? "–" : Math.round(v.watts), "W",
-      peak ? `Peak ${Math.round(peak)} W today` : "Not measured", "on"),
-  };
-  $("d-cpu").innerHTML = dials.cpu;
-  $("d-mem").innerHTML = dials.mem;
-  $("d-w").innerHTML = dials.w;
-  const up = v.uptime ? `Up ${Math.floor(v.uptime / 86400)} days` : "";
-  $("res-meta").textContent = v.online ? up : "Offline";
-  cluster();
-  drawCharts();
-}
-// the runs of readings to draw: split wherever a reading is missing or comes over 3x the usual spacing after the last
-function runs(rows, col) {
-  const steps = rows.slice(1).map((r, i) => r[0] - rows[i][0]).sort((a, b) => a - b);
-  const gap = 3 * Math.max(60, steps[steps.length >> 1] || 60), out = [];
-  let cur = null, prev = null;
-  for (const r of rows) {
-    if (r[col] == null) { cur = prev = null; continue; }
-    if (!cur || r[0] - prev > gap) out.push(cur = []);
-    cur.push([r[0], r[col]]);
-    prev = r[0];
-  }
-  return out;
-}
-function drawCharts() {
-  const v = PVE.v, first = $("ch-cpu");
-  if (!v || !first.clientWidth) return;
-  const hist = v.history, end = hist.length ? hist[hist.length - 1][0] : Date.now() / 1000, start = end - PVE.hours * 3600;
-  const rows = hist.filter((r) => r[0] >= start), W = first.clientWidth, L = 40, R = 10;
-  const x = (t) => L + (t - start) / (end - start) * (W - L - R);
-  const topW = Math.max(20, Math.ceil(peakW(v) * 1.15 / 10) * 10), ys = {};
-  for (const [k, , col] of METRICS) {
-    const svg = $(`ch-${k}`), H = svg.clientHeight, last = k === "w", B = last ? 18 : 4, max = k === "w" ? topW : 100;
-    const y = (val) => 6 + (1 - val / max) * (H - 6 - B);
-    ys[k] = y;
-    const grid = [0, max / 2, max].map((g) => `<line class="c-grid" x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}"/>
-      <text class="c-ax" x="${L - 6}" y="${y(g) + 3.5}" text-anchor="end">${Math.round(g)}${k === "w" ? " W" : "%"}</text>`).join("");
-    const xs = !last ? "" : [0, 1, 2, 3].map((i) => { const t = start + (i / 3) * (end - start);
-      return `<text class="c-ax" x="${x(t)}" y="${H - 3}" text-anchor="${i === 0 ? "start" : i === 3 ? "end" : "middle"}">${hhmm(t)}</text>`; }).join("");
-    const segs = runs(rows, col);
-    const ln = segs.map((s) => s.map(([t, val], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(val).toFixed(1)}`).join("")).join("");
-    const area = segs.map((s) => `M${x(s[0][0]).toFixed(1)} ${y(0)}` + s.map(([t, val]) => `L${x(t).toFixed(1)} ${y(val).toFixed(1)}`).join("")
-      + `L${x(s[s.length - 1][0]).toFixed(1)} ${y(0)}Z`).join("");
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.innerHTML = `${grid}${xs}<path class="c-area" d="${area}"/><path class="c-line" d="${ln}"/>`
-      + `<g class="c-hair" hidden><line y1="6" y2="${H - B}"/><circle r="4"/></g>`;
-  }
-  PVE.plot = { rows, x, start, end, L, R, W, ys };
-}
-// one crosshair down all three graphs: the nearest reading to the pointer, with its time and values
-function hair(e) {
-  const p = PVE.plot, tip = $("ch-tip");
-  const hide = () => { tip.hidden = true; document.querySelectorAll(".c-hair").forEach((g) => g.setAttribute("hidden", "")); };
-  if (!p || !p.rows.length) return hide();
-  const box = $("ch-cpu").getBoundingClientRect(), px = e.clientX - box.left;
-  if (px < p.L || px > p.W - p.R) return hide();
-  const t = p.start + (px - p.L) / (p.W - p.L - p.R) * (p.end - p.start);
-  let lo = 0, hi = p.rows.length - 1;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (p.rows[mid][0] < t) lo = mid + 1; else hi = mid; }
-  if (lo > 0 && t - p.rows[lo - 1][0] < p.rows[lo][0] - t) lo--;
-  const r = p.rows[lo], cx = p.x(r[0]);
-  for (const [k, , col] of METRICS) {
-    const g = $(`ch-${k}`).querySelector(".c-hair");
-    if (!g) continue;
-    g.removeAttribute("hidden");
-    const ln = g.querySelector("line"), c = g.querySelector("circle");
-    ln.setAttribute("x1", cx); ln.setAttribute("x2", cx);
-    c.style.display = r[col] == null ? "none" : "";
-    if (r[col] != null) { c.setAttribute("cx", cx); c.setAttribute("cy", p.ys[k](r[col])); }
-  }
-  const val = (col, unit) => r[col] == null ? "–" : `${Math.round(r[col])}${unit}`;
-  tip.innerHTML = `<div class="t-time">${hhmm(r[0])}</div><div>CPU<b>${val(1, "%")}</b></div><div>Memory<b>${val(2, "%")}</b></div><div>Power<b>${val(3, " W")}</b></div>`;
-  tip.hidden = false;
-  const host = $("charts").getBoundingClientRect(), tw = tip.offsetWidth;
-  tip.style.left = `${Math.min(host.width - tw - 4, Math.max(4, e.clientX - host.left + 14))}px`;
-  tip.style.top = `${Math.max(0, e.clientY - host.top - 20)}px`;
-}
-$("charts").addEventListener("mousemove", hair);
-$("charts").addEventListener("mouseleave", () => hair({ clientX: -1e6, clientY: 0 }));
-$("res-range").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-h]");
-  if (!b) return;
-  PVE.hours = +b.dataset.h;
-  $("res-range").querySelectorAll("[data-h]").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-selected", x === b); });
-  drawCharts();
-});
-new ResizeObserver(() => drawCharts()).observe($("charts"));
 pollPve();
 setInterval(pollPve, 60000);
 
@@ -540,7 +409,7 @@ function drawAppDlg(d) {
 function machines(v) {
   const hosts = v.map.hosts, guests = hosts.flatMap((h) => (h.guests || []).filter((g) => !g.off));
   const down = (n) => n.state === "down" || n.led === "off", on = (n) => n.led === "on" || n.led === "warn";
-  const groups = [["Machines", hosts, "/devices"], ["VMs", guests.filter((g) => g.kind === "VM"), "#lab"], ["Containers", guests.filter((g) => g.kind !== "VM"), "#lab"]];
+  const groups = [["Machines", hosts, "/devices"], ["VMs", guests.filter((g) => g.kind === "VM"), "#network"], ["Containers", guests.filter((g) => g.kind !== "VM"), "#network"]];
   $("mach").innerHTML = groups.map(([label, list, href]) => {
     const bad = list.filter(down), warn = list.filter((n) => !down(n) && n.led === "warn"), idle = list.filter((n) => !on(n) && !down(n));
     const cls = bad.length ? "bad" : warn.length ? "warn" : "";
@@ -656,7 +525,10 @@ function map(v) {
        ${m.wan?.ip ? `<button type="button" class="copy-ip" data-copy="${esc(m.wan.ip)}" aria-label="Copy public IP" title="Copy">
          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>` : ""}</div>
      <a class="node" data-wire="router" data-tip="router" href="${esc(m.router.url)}">${icon(m.router.icon, "Router")}
-       <div style="min-width:0"><div class="nm">Router</div><div class="ad">${esc(m.router.sub)}</div></div></a>`;
+       <div style="min-width:0"><div class="nm">Router</div><div class="ad">${esc(m.router.sub)}</div></div></a>
+     <div class="node node-sw" data-wire="switch" data-tip="switch">${SWITCH_ICON}
+       <div style="min-width:0"><div class="nm">Switch</div><div class="ad">${esc(v.network.switch.model)}</div>
+         <div class="sw-mini" aria-hidden="true">${v.network.switch.ports.map((p) => `<i class="${p.state}"></i>`).join("")}</div></div></div>`;
   const head = (h) => `<button type="button" class="hostcard-head" data-node="h:${esc(h.id)}" aria-label="${esc(h.name)}: details">${icon(h.icon, h.name)}
         <span class="txt"><span class="nm">${esc(h.name)}</span><span class="ad ellipsis">${esc(h.sub)}</span>${h.model ? `<span class="model ellipsis">${esc(h.model)}</span>` : ""}</span>
         <span data-rates="h:${esc(h.id)}">${h.net ? rates(h.net) : h.led && h.led !== "off" ? `<span class="rates quiet"><span class="dn">NOT MEASURED</span></span>` : ""}</span>
@@ -680,6 +552,120 @@ function map(v) {
   requestAnimationFrame(wires);
   if ($("dlg").open && $("dlg").dataset.key) openNode($("dlg").dataset.key, true);
 }
+// ---------- the Network tab: the switch's front panel and both AdGuards
+const SWITCH_ICON = `<svg class="glyph" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1.5"/><path d="M5.5 12h2M9.5 12h2M13.5 12h2M17.5 12h1"/></svg>`;
+const PORT_WORD = { up: "UP", down: "DOWN", empty: "EMPTY", unknown: "NOT CHECKED" };
+const PORT_LED = { up: "on", down: "off" };
+// an RJ45 socket (the latch notch at the bottom, eight pins at the top), or the SFP cage
+const SOCKET = `<svg class="sock" viewBox="0 0 32 28" aria-hidden="true"><path class="s-body" d="M3 3h26v17h-7v5H10v-5H3z"/><path class="s-pins" d="M8 5v4M10.5 5v4M13 5v4M15.5 5v4M18 5v4M20.5 5v4M23 5v4M25.5 5v4"/></svg>`;
+const CAGE = `<svg class="sock" viewBox="0 0 32 28" aria-hidden="true"><path class="s-body" d="M2 7h28v14H2z"/><path class="s-pins" d="M6 14h20"/></svg>`;
+function portLine(p) { // what's under a port: what answers there, and its traffic when something measures it
+  if (p.state === "empty") return "";
+  if (p.state === "unknown") return "Not checked";
+  if (p.state === "down") return "No answer";
+  return p.net ? rates(p.net, false, true) : ""; // up says it all; what answered, and how fast, is in the hover card
+}
+function network(v) {
+  const sw = v.network.switch, used = sw.ports.filter((p) => p.state !== "empty"), up = used.filter((p) => p.state === "up").length;
+  $("sw-meta").textContent = sw.checked ? `${up} of ${used.length} up` : "Not checked";
+  $("sw-model").textContent = `${sw.model}, unmanaged`;
+  $("switch").classList.toggle("has-bad", used.some((p) => p.state === "down"));
+  const col = (p) => `<button type="button" class="swp-port ${p.state}${p.uplink ? " uplink" : ""}${p.sfp ? " sfp" : ""}" data-tip="port" data-n="${p.n}"
+      aria-label="Port ${p.n}${p.name ? `, ${esc(p.name)}` : ""}: ${PORT_WORD[p.state].toLowerCase()}">
+      <span class="swp-top"><span class="led ${PORT_LED[p.state] || ""}"></span><span class="swp-n">${p.sfp ? "SFP" : p.n}</span></span>
+      ${p.sfp ? CAGE : SOCKET}
+      <span class="swp-lbl"><b class="ellipsis">${esc(p.name || (p.sfp ? "No module" : "Empty"))}</b>${p.ip ? `<span class="ellipsis">.${esc(p.ip.split(".").pop())}</span>` : ""}
+        <span class="swp-st ellipsis">${portLine(p)}</span></span></button>`;
+  $("sw").innerHTML = `<div class="swp">
+      <div class="swp-face">
+        <div class="swp-grid">
+          <span class="swp-poe" style="grid-column: 1 / ${sw.poe + 1}">PoE+ on 1 to ${sw.poe}</span>
+          <span class="swp-up" style="grid-column: ${sw.uplink}">Uplink</span>
+          ${sw.ports.map(col).join("")}
+        </div>
+      </div>
+      <ul class="swp-list">${used.map((p) => `<li class="${p.state}" data-tip="port" data-n="${p.n}" role="button" tabindex="0"><span class="led ${PORT_LED[p.state] || ""}"></span><b>${p.n}</b>
+        <span class="nm"><b class="ellipsis">${esc(p.name)}</b><i>${esc(p.ip)}</i></span><span class="swp-st">${portLine(p)}</span></li>`).join("")}</ul>
+    </div>`;
+  if ($("dlg").open && $("dlg").dataset.key?.startsWith("p:")) openPort(+$("dlg").dataset.key.slice(2), true);
+  const dn = v.network.dns, answering = dn.filter((d) => d.led && d.led !== "off").length;
+  $("dns-meta").textContent = dn.every((d) => d.led == null) ? "Not checked" : `${answering} of ${dn.length} answering`;
+  $("dns").classList.toggle("has-bad", dn.some((d) => d.led === "off"));
+  $("dns").classList.toggle("has-warn", !dn.some((d) => d.led === "off") && dn.some((d) => d.led === "warn"));
+  const num = (n) => n == null ? "" : n.toLocaleString("en-AU");
+  $("dns-list").innerHTML = dn.map((d, i) => {
+    const st = d.stats, pct = st && st.queries ? (100 * st.blocked / st.queries) : null;
+    return `<a class="dns-card" href="${esc(d.web)}" data-tip="dns" data-i="${i}">
+      <span class="dns-head"><span class="led ${d.led || ""}"></span><b class="ellipsis">${esc(d.name)}</b>${d.ms != null ? `<span class="dns-ms">${d.ms} ms</span>` : ""}</span>
+      <span class="dns-sub">${esc(d.ip)}, ${esc(d.note)}</span>
+      ${st ? `<span class="dns-stats">
+          <span><b>${num(st.queries)}</b><i>queries, last ${esc(st.period)}</i></span>
+          <span><b>${pct == null ? "0" : pct.toFixed(1)}%</b><i>blocked (${num(st.blocked)})</i></span>
+          <span><b>${st.avg_ms} ms</b><i>average to answer</i></span></span>`
+        : `<span class="dns-why ${d.led === "off" ? "bad" : d.led === "warn" ? "warn" : ""}">${esc(d.why)}</span>`}
+      ${st && !st.on ? `<span class="dns-why warn">Protection is off: nothing is being blocked</span>` : ""}</a>`;
+  }).join("");
+}
+function portTip(p) {
+  const led = PORT_LED[p.state] || "", chip = p.state === "down" ? "bad" : p.state === "up" ? "ok" : "neutral";
+  const why = p.state === "empty" ? (p.sfp ? "No SFP module in the cage." : "Nothing plugged in.")
+    : p.state === "unknown" ? "NEXUS couldn't run its checks, so this port's state isn't known."
+    : p.state === "down" ? `Nothing answered on ${esc(p.what)} (:${p.tcp}) at ${esc(p.ip)}. Unplugged, off or crashed: an unmanaged switch can't say which.`
+    : `${esc(p.what)} (:${p.tcp}) at ${esc(p.ip)} answered (${p.ms} ms to connect).`;
+  return `<div class="tip-head"><span class="led ${led}"></span><b>Port ${p.sfp ? `${p.n} (SFP)` : p.n}${p.name ? `, ${esc(p.name)}` : ""}</b><span class="chip chip-sm ${chip}">${PORT_WORD[p.state]}</span></div>
+    <div class="tip-why">${why}</div>
+    ${p.uplink ? `<div class="tip-read">The uplink to the router</div>` : ""}${p.poe ? `<div class="tip-read">PoE+ port</div>` : ""}
+    ${p.ip ? `<div class="tip-addr"><span>IP</span><b>${esc(p.ip)}</b><span>MAC</span><b>${esc(p.mac || "not known")}</b></div>` : ""}
+    ${p.state === "up" ? `<div class="tip-read">${p.net ? rates(p.net) : "Traffic isn't measured on this port"}</div>` : ""}
+    ${p.state === "empty" ? "" : `<div class="tip-foot">Click for details and links.</div>`}`;
+}
+function openPort(n, refresh) {
+  const p = view.network.switch.ports[n - 1], dlg = $("dlg");
+  if (!p || p.state === "empty") return;
+  hideTip();
+  dlg.dataset.key = `p:${n}`;
+  const chip = p.state === "down" ? "bad" : p.state === "up" ? "ok" : "neutral";
+  const copy = (v, what) => v ? `<b class="kv-copy">${esc(v)}<button type="button" class="copy-ip" data-copy="${esc(v)}" aria-label="Copy ${what}" title="Copy">
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button></b>` : "<b>Not known</b>";
+  const kind = [p.poe && "PoE+", p.uplink && "the uplink to the router", p.sfp && "SFP"].filter(Boolean).join(", ");
+  const why = p.state === "unknown" ? "NEXUS couldn't run its checks, so this port's state isn't known."
+    : p.state === "down" ? `Nothing answered on ${p.what} (:${p.tcp}). Unplugged, off or crashed: an unmanaged switch can't say which.`
+    : `${p.what} (:${p.tcp}) answered, ${p.ms} ms to connect.`;
+  $("dlg-body").innerHTML = `
+    <header class="dlg-head"><span class="ico port-ico ${p.state}">${p.sfp ? CAGE : SOCKET}<b>${p.n}</b></span>
+      <div class="txt"><div class="dlg-title">${esc(p.name)}</div><div class="ad">Port ${p.n} on the switch${kind ? `, ${esc(kind)}` : ""}</div>
+        ${p.model ? `<div class="model">${esc(p.model)}</div>` : ""}</div>
+      <span class="chip ${chip}"><span class="chip-dot"></span>${PORT_WORD[p.state]}</span>
+      <button type="button" class="icon-x" data-close aria-label="Close">×</button></header>
+    <p class="dlg-why"><span class="led ${PORT_LED[p.state] || ""}"></span>${esc(why)}</p>
+    <ul class="kv-mini port-kv">
+      <li><span>IP address</span>${copy(p.ip, "IP address")}</li>
+      <li><span>MAC address</span>${copy(p.mac, "MAC address")}</li>
+      <li><span>Checked on</span><b>${esc(p.what)}, TCP ${p.tcp}</b></li>
+      <li><span>Traffic</span><b>${p.net ? rates(p.net) : "Not measured on this port"}</b></li>
+    </ul>
+    <p class="muted port-note">The switch has no link lights to read, so the light is NEXUS connecting to ${esc(p.ip)} every 20 s.</p>
+    <footer class="dlg-foot">${(p.links || []).map(([t, u]) => `<a class="btn small secondary" href="${esc(u)}">${esc(t)}</a>`).join("")}
+      ${p.host ? `<button type="button" class="btn small secondary" data-machine="h:${esc(p.host)}">${esc(p.name)} details</button>` : ""}
+      <span class="spacer"></span><span class="muted mono" style="font-size:10.5px">ESC TO CLOSE</span></footer>`;
+  if (!refresh && !dlg.open) dlg.showModal();
+}
+function switchTip() {
+  const sw = view.network.switch;
+  return `<div class="tip-head"><b>Switch</b><span class="chip chip-sm neutral">${esc(sw.model)}</span></div>
+    <ul class="tip-list">${sw.ports.filter((p) => p.state !== "empty").map((p) =>
+      `<li class="${p.state === "down" ? "bad" : ""}">Port ${p.n}: ${esc(p.name)}, ${PORT_WORD[p.state].toLowerCase()}</li>`).join("")}</ul>
+    <div class="tip-foot">Every wired machine plugs in here. The Wi-Fi ones go straight to the router.</div>`;
+}
+function dnsTip(d) {
+  const st = d.stats;
+  return `<div class="tip-head"><span class="led ${d.led || ""}"></span><b>${esc(d.name)}</b><span class="chip chip-sm ${ledChip(d.led)}">${
+      d.led === "off" ? "DOWN" : d.led === "warn" ? "CHECK" : d.led ? "ANSWERING" : "NOT CHECKED"}</span></div>
+    <div class="tip-why">${esc(d.why)}</div>
+    ${st ? `<div class="tip-read">AdGuard ${esc(st.version || "")}, protection ${st.on ? "on" : "off"}</div>` : ""}
+    <div class="tip-foot">The light is a lookup of ${esc(view.network.probe)} on port 53, every 20 s. Click to open its admin page.</div>`;
+}
+
 // every guest tile looks the same at every size and every refresh: name, ↓/↑ rates, a small traffic graph. Its apps and
 // open issues are in the hover card and the details dialog
 function gnode(g) {
@@ -748,15 +734,33 @@ function wires() {
   };
   const port = (x, y, on) => dots.push(`<circle class="w-port${on ? " on" : ""}" cx="${x}" cy="${y}" r="3.2"/>`);
   const q = (s) => topo.querySelector(s);
-  const inet = q('[data-wire="inet"]'), router = q('[data-wire="router"]');
-  if (inet && router) {
-    const a = R(inet), b = R(router);
-    wire(`M${a.cx} ${a.b} V${b.t}`, view.map.uplink); // the internet sits above the router
-    port(a.cx, a.b, true); port(b.cx, b.t, true);
+  const inet = q('[data-wire="inet"]'), router = q('[data-wire="router"]'), swEl = q('[data-wire="switch"]');
+  if (inet && router && swEl) {
+    const a = R(inet), rt = R(router), b = R(swEl);
+    wire(`M${a.cx} ${a.b} V${rt.t}`, view.map.uplink); // the internet sits above the router, the switch under it
+    port(a.cx, a.b, true); port(rt.cx, rt.t, true);
+    const upl = view.network.switch.ports.find((p) => p.uplink);
+    wire(`M${rt.cx} ${rt.b} V${b.t}`, null, upl?.state === "down" ? "down" : upl?.state === "up" ? "quiet" : "unknown");
+    port(rt.cx, rt.b, upl?.state === "up"); port(b.cx, b.t, upl?.state === "up");
     // lowest first, so where stacked hosts share the trunk, each stretch shows the state of the host it reaches first
-    const hosts = [...topo.querySelectorAll(".hostcard")].sort((x, y) => R(y).t - R(x).t);
+    const all = [...topo.querySelectorAll(".hostcard")], wifi = (h) => view.map.hosts.find((x) => x.id === h.dataset.wire)?.wifi;
+    for (const h of all.filter(wifi)) { // Wi-Fi: dashed, off the router's side and round the switch
+      const r = R(h), x = Math.max(r.l + 24, Math.min(r.r - 24, r.cx)), lit = ["on", "warn"].includes(view.map.hosts.find((i) => i.id === h.dataset.wire)?.led);
+      const cls = `w-base wifi${lit ? " lit" : ""}`;
+      if (x > rt.r + 30) { // room beside the router: across, then down into its top
+        base.push(`<path class="${cls}" d="M${rt.r} ${rt.cy} H${x} V${r.t}"/>`);
+        dots.push(`<text class="w-tag" x="${x - 6}" y="${rt.cy - 6}" text-anchor="end">WI-FI</text>`);
+        port(x, r.t, lit);
+      } else { // narrow: out to the right edge, down, and into its side
+        const lane = Math.min(topo.offsetWidth - 3, Math.max(rt.r, r.r) + 10), y = r.t + 24;
+        base.push(`<path class="${cls}" d="M${rt.r} ${rt.cy} H${lane} V${y} H${r.r}"/>`);
+        dots.push(`<text class="w-tag" x="${lane - 6}" y="${y - 6}" text-anchor="end">WI-FI</text>`);
+        port(r.r, y, lit);
+      }
+    }
+    const hosts = all.filter((h) => !wifi(h)).sort((x, y) => R(y).t - R(x).t);
     if (hosts.length) {
-      const firstTop = Math.min(...hosts.map((h) => R(h).t)), busY = (b.b + firstTop) / 2;
+      const firstTop = Math.min(...hosts.map((h) => R(h).t)), busY = (b.b + firstTop) / 2; // b: the switch
       dots.push(`<text class="w-tag" x="${b.cx + 8}" y="${busY - 7}">LAN 192.168.50.0/24</text>`);
       for (const h of hosts) {
         const r = R(h), id = h.dataset.wire, info = view.map.hosts.find((x) => x.id === id);
@@ -866,14 +870,9 @@ function tipHtml(el) {
       <div class="tip-why">${w ? `Public IP ${esc(w.ip)}${w.isp ? ` · ${esc(w.isp)}` : ""}` : "Public IP unknown"}</div>
       ${u ? `<div class="tip-read">${rates(u)}</div>` : ""}${doorTip(view.map.door)}<div class="tip-foot">Traffic on this link is pve's uplink, the only port measured.</div>`;
   }
-  if (tipKey === "pve-dial") {
-    const k = el.dataset.k, name = el.dataset.open, v = PVE.v;
-    if (k === "w") return `<div class="tip-head"><b>Power</b></div>
-      <div class="tip-why">What pve draws now. The dial is full at its highest in the last 24 h${v ? ` (${Math.round(peakW(v))} W)` : ""}.</div>`;
-    const lv = el.classList.contains("bad") ? "off" : el.classList.contains("warn") ? "warn" : "";
-    return `<div class="tip-head">${lv ? `<span class="led ${lv}"></span>` : ""}<b>${esc(name)}</b>${lv ? `<span class="chip chip-sm ${ledChip(lv)}">${ledWord(lv)}</span>` : ""}</div>
-      <div class="tip-why">pve's ${k === "cpu" ? "CPU" : "memory"} use now. Amber from 80%, red from 90%.</div>`;
-  }
+  if (tipKey === "switch") return switchTip();
+  if (tipKey === "port") return portTip(view.network.switch.ports[+el.dataset.n - 1]);
+  if (tipKey === "dns") return dnsTip(view.network.dns[+el.dataset.i]);
   if (tipKey === "router") {
     return `<div class="tip-head"><b>Router</b><span class="chip chip-sm neutral">NO MONITOR</span></div>
       <div class="tip-why">ASUS RT-AX82U at 192.168.50.1 (rout.wiles.au). No monitoring client, so no light.</div><div class="tip-foot">Click to open its admin page.</div>`;
@@ -981,10 +980,16 @@ document.addEventListener("click", (e) => {
   if (closing) { closing.close(); return; }
   const n = e.target.closest(".gnode[data-node], .hostcard-head[data-node], .mcard[data-node]");
   if (n) showMachine(n.dataset.node);
+  const port = e.target.closest(".swp-port, .swp-list li");
+  if (port) openPort(+port.dataset.n);
+  const m = e.target.closest("[data-machine]");
+  if (m) openNode(m.dataset.machine);
 });
 document.addEventListener("keydown", (e) => {
   const n = e.target.closest?.(".gnode[data-node]");
   if (n && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showMachine(n.dataset.node); }
+  const li = e.target.closest?.(".swp-list li");
+  if (li && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openPort(+li.dataset.n); }
 });
 
 // ---------- Willow: the conversation, jobs and plan usage
@@ -1316,7 +1321,6 @@ document.addEventListener("click", async (e) => {
 
 // ---------- the ask box (static/shell.js): asking Willow from the board answers here; from another page the question
 // comes over in sessionStorage (never the address, so another site can't make Willow ask something)
-function filterServices() { /* kept so services() can still call it */ }
 document.addEventListener("nexus:ask", (e) => { e.preventDefault(); location.hash = "#willow"; ask(e.detail); });
 try {
   const carried = sessionStorage.getItem("nexus-ask");
@@ -1370,7 +1374,7 @@ async function load() {
     view = v;
     lastOk = Date.now();
     for (const h of view.map.hosts) for (const g of h.guests || []) if (!g.off && !hist.has(String(g.id))) remember(String(g.id), g.net);
-    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["machines", machines],
+    for (const [name, fn] of [["hud", hud], ["services", services], ["watching", watching], ["requests", requests], ["map", map], ["network", network], ["machines", machines],
                               ["willow", willow], ["needs", needs], ["warnings", warnings], ["todo", todo], ["foot", foot], ["tabs", pickTabs]]) {
       try { fn(view); } catch (err) { console.error(name, err); }
     }
@@ -1381,7 +1385,7 @@ async function load() {
     if (line) line.textContent = `Couldn't load the board (${e.message}). Trying again shortly.`;
   }
 }
-["needs-list", "warn-list", "todo-list", "svc", "now", "history", "reqs"].forEach((id) => ($(id).innerHTML = '<div class="skeleton"></div>'));
+["needs-list", "warn-list", "todo-list", "sw", "dns-list", "now", "history", "reqs"].forEach((id) => ($(id).innerHTML = '<div class="skeleton"></div>'));
 load();
 setInterval(() => { if (!document.hidden) load(); }, 30000);
 setInterval(pollNet, 5000);

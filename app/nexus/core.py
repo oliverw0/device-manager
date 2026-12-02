@@ -21,6 +21,7 @@ Who may use it: localhost, and NPM (nexus.wiles.au, behind Authentik, so it carr
 POSTs also need the header X-Nexus: 1, which a page on another site can't send without a CORS preflight.
 Secrets in ./secrets (700): pulse-mcp-token, runner-token, tautulli-key, seerr-key, jellyfin-key (optional).
 """
+import base64
 import json
 import os
 import re
@@ -36,6 +37,12 @@ from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+try:
+    from .. import dnscheck
+except ImportError:  # run on its own (python3 core.py): it's beside this folder
+    sys.path.append(str(Path(__file__).resolve().parent.parent))
+    import dnscheck
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
@@ -102,9 +109,33 @@ LAB = {
          "icon": "synology-dsm", "services": [["DSM", "https://nas.wiles.au", "synology-dsm"]]},
         # the gaming PC: switched on and off often ("Often switched off" in Pulse), so off is grey, not red
         {"id": "bazzite", "name": "bazzite", "sub": "192.168.50.85 · Bazzite 45 (Wi-Fi)", "model": "Acer Veriton N4680GT · i5-11400 · 16 GB · 256 GB NVMe",
-         "device": "bazzite", "icon": "steam", "services": []},
+         "device": "bazzite", "wifi": True, "icon": "steam", "services": []},
     ],
 }
+
+# The switch every wired machine plugs into (TP-Link LS1210GP): unmanaged, so it can't say which links are up. A port's
+# light is whether the device on it answers on one of its own TCP ports (the container can't ping). "host" ties a port to
+# the map's machine, for its traffic. Ports 1-8 give PoE; 10 is the SFP cage.
+SWITCH = {"model": "TP-Link LS1210GP", "count": 10, "poe": 8, "sfp": 10, "uplink": 9, "ports": [
+    # MACs from pve's ARP table (2026-12-02); "links" open from the port's details
+    {"n": 3, "name": "mac-deb", "ip": "192.168.50.225", "mac": "9c:69:d3:d0:71:2f", "tcp": 8123, "what": "Home Assistant", "host": "mac-deb",
+     "links": [["Home Assistant", "http://192.168.50.225:8123"]]},
+    {"n": 4, "name": "camera_1", "ip": "192.168.50.214", "mac": "e4:30:22:4a:8a:e8", "tcp": 554, "what": "RTSP", "kind": "camera",
+     "model": "IP camera, in Frigate as camera_1", "links": [["Camera's own page", "http://192.168.50.214"], ["Frigate", "https://frigate.wiles.au"]]},
+    {"n": 5, "name": "camera_2", "ip": "192.168.50.144", "mac": "e4:30:22:8f:ee:8f", "tcp": 554, "what": "RTSP", "kind": "camera",
+     "model": "IP camera, in Frigate as camera_2", "links": [["Camera's own page", "http://192.168.50.144"], ["Frigate", "https://frigate.wiles.au"]]},
+    {"n": 7, "name": "pve", "ip": "192.168.50.30", "mac": "fc:9d:05:6a:e9:c7", "tcp": 8006, "what": "Proxmox", "host": "pve",
+     "links": [["Proxmox", "https://proxmox.wiles.au"]]},
+    {"n": 8, "name": "nas", "ip": "192.168.50.4", "mac": "00:11:32:5d:8e:d0", "tcp": 5000, "what": "DSM", "host": "nas",
+     "links": [["DSM", "https://nas.wiles.au"]]},
+    {"n": 9, "name": "Router", "ip": "192.168.50.1", "mac": "60:cf:84:57:06:08", "tcp": 80, "what": "its admin page",
+     "model": "ASUS RT-AX82U", "links": [["Admin page", "https://rout.wiles.au"]]},
+]}
+# Both AdGuards (adguardhome-sync copies services' settings to mac-deb's every 10 minutes). The light is a real lookup of
+# DNS_PROBE on port 53; the numbers are AdGuard's own, with the login in settings (ADGUARD_LOGIN, "user:password").
+ADGUARD = [{"name": "AdGuard on services", "ip": "192.168.50.146", "web": "http://192.168.50.146", "note": "LXC 103, the main copy"},
+           {"name": "AdGuard on mac-deb", "ip": "192.168.50.225", "web": "http://192.168.50.225:8053", "note": "Docker on mac-deb, the copy"}]
+DNS_PROBE = "one.one.one.one"
 
 # What the internet can reach: the router forwards only WAN 443, to the edge nginx on LXC 104 (:8443), which serves these
 # names and refuses every other one in the TLS handshake. NPM (:443) is for the LAN and Tailscale only.
@@ -219,6 +250,56 @@ def net():
             out["uplink"] = {"down": round(i.get("bytes_recv_rate_per_sec") or 0), "up": round(i.get("bytes_sent_rate_per_sec") or 0)}
     out["hosts"] = ha_rates()
     return out
+
+
+def tcp_ms(ip, port, timeout=1.5):
+    """How long a TCP connect takes, in ms, or None when nothing answers."""
+    t = time.perf_counter()
+    try:
+        socket.create_connection((ip, port), timeout).close()
+    except OSError:
+        return None
+    return round((time.perf_counter() - t) * 1000, 1)
+
+
+def switch():
+    """{port number: connect time in ms or None} for every port with something on it."""
+    ps = SWITCH["ports"]
+    with ThreadPoolExecutor(len(ps)) as ex:
+        return dict(zip((p["n"] for p in ps), ex.map(lambda p: tcp_ms(p["ip"], p["tcp"]), ps)))
+
+
+def adguard_one(a):
+    out = {"ms": None, "err": None, "stats": None, "stats_err": None}
+    t = time.perf_counter()
+    try:
+        dnscheck._query(DNS_PROBE, a["ip"], 53, 2)
+        out["ms"] = round((time.perf_counter() - t) * 1000, 1)
+    except socket.timeout:
+        out["err"] = "No answer on port 53"
+    except (OSError, ValueError) as e:
+        out["err"] = str(e) or type(e).__name__
+    login = secret("adguard")
+    if not login:
+        out["stats_err"] = "No AdGuard login set (ADGUARD_LOGIN)"
+        return out
+    h = {"Authorization": "Basic " + base64.b64encode(login.encode()).decode()}
+    try:
+        st, sx = call(a["web"] + "/control/status", headers=h, timeout=5), call(a["web"] + "/control/stats", headers=h, timeout=5)
+        unit = "hour" if sx.get("time_units") == "hours" else "day"
+        out["stats"] = {"on": bool(st.get("protection_enabled")), "version": st.get("version"), "queries": sx.get("num_dns_queries", 0),
+                        "blocked": sx.get("num_blocked_filtering", 0), "avg_ms": round((sx.get("avg_processing_time") or 0) * 1000, 1),
+                        "period": plural(len(sx.get("dns_queries") or []), unit)}
+    except urllib.error.HTTPError as e:
+        out["stats_err"] = "AdGuard refused the login" if e.code in (401, 403) else f"AdGuard said {e.code}"
+    except Exception as e:  # noqa: BLE001  the light still says whether it resolves
+        out["stats_err"] = f"Couldn't read its stats ({type(e).__name__})"
+    return out
+
+
+def dns():
+    with ThreadPoolExecutor(len(ADGUARD)) as ex:
+        return list(ex.map(adguard_one, ADGUARD))
 
 
 _ha = {"at": 0, "v": {}}
@@ -398,9 +479,11 @@ SOURCES = {
     "wan": wan,
     "door": door,
     "ctrs": lambda: containers(),
+    "switch": switch,
+    "dns": dns,
 }
 LABELS = {"ctrs": "the container list", "wan": "the public IP lookup", "door": "the internet door check","status": "the health checks", "devices": "the device list", "willow": "Willow", "log": "Willow's log", "list": "Willow's list", "usage": "the Claude runner",
-          "net": "Glances on pve", "plex": "Tautulli", "jellyfin": "Jellyfin", "seerr": "Seerr"}
+          "net": "Glances on pve", "switch": "the switch's port checks", "dns": "the AdGuard checks", "plex": "Tautulli", "jellyfin": "Jellyfin", "seerr": "Seerr"}
 
 
 def fetch_all():
@@ -659,10 +742,33 @@ def build(src, now=None):
                               "detail": "Nothing came back on the public IP for it. Check the edge container on LXC 104 and the router's 443 forward.",
                               "src": "EDGE"})
 
+    # The Network tab: the switch's ports and both AdGuards
+    sw = src.get("switch") if ok.get("switch") else None
+    rates_of = {h["id"]: h.get("net") for h in hosts}
+    model_of = {h["id"]: h.get("model") for h in hosts}
+    by_n = {p["n"]: p for p in SWITCH["ports"]}
+    ports = []
+    for n in range(1, SWITCH["count"] + 1):
+        p = by_n.get(n)
+        ms = sw.get(n) if p and sw is not None else None
+        ports.append({**({"model": model_of.get(p.get("host"))} if p else {}), **(p or {}), "n": n, "poe": n <= SWITCH["poe"], "sfp": n == SWITCH["sfp"], "uplink": n == SWITCH["uplink"],
+                      "state": "empty" if not p else "unknown" if sw is None else "up" if ms is not None else "down",
+                      "ms": ms, "net": rates_of.get(p.get("host")) if p else None})
+    dns_out = []
+    for a, r in zip(ADGUARD, src["dns"] if ok.get("dns") else [None] * len(ADGUARD)):
+        st = (r or {}).get("stats")
+        led = None if r is None else "off" if r["err"] else "warn" if r["stats_err"] or not st["on"] else "on"
+        why = ("Not checked" if r is None else f"Not answering: {r['err']}" if r["err"] else
+               f"Resolves, but no numbers: {r['stats_err']}" if r["stats_err"] else
+               "Resolves, but protection is off: nothing is being blocked" if not st["on"] else f"Resolves {DNS_PROBE} in {r['ms']} ms")
+        dns_out.append({**a, **(r or {}), "led": led, "why": why})
+
     order = {"bad": 0, "warn": 1}
     warns.sort(key=lambda w: order.get(w["level"], 2))
     return {"at": now, "lamps": lamps, "needs": needs, "warnings": warns, "todo": todo, "todo_done": todo_done, "todo_ok": lst is not None,
             "map": {"router": LAB["router"], "wan": src.get("wan") if ok.get("wan") else None, "door": {**DOOR, "check": dr}, "uplink": (nw or {}).get("uplink") if ok.get("net") else None, "hosts": hosts},
+            "network": {"switch": {k: v for k, v in SWITCH.items() if k != "ports"} | {"ports": ports, "checked": sw is not None},
+                        "dns": dns_out, "probe": DNS_PROBE},
             "media": media, "requests": reqs,
             "willow": {"running": [{"title": t.get("title"), "steps": len(t["steps"]) if isinstance(t.get("steps"), list) else None,
                                     "at": t.get("created")} for t in running],
@@ -856,6 +962,11 @@ def demo_sources():
         "usage": {"seven_day": {"used_percent": 23, "resets_at": "2026-11-14T09:00:00+11:00"}, "five_hour": {"used_percent": 4}},
         "wan": {"ip": "203.0.113.24", "isp": "Example ISP", "city": "Melbourne"},
         "door": {"ip": "203.0.113.24", "names": {"jellyfin.wiles.au": ["open", 302], "plex.wiles.au": ["open", 401]}, "probe": ["refused", None], "at": now},
+        "switch": {3: 0.4, 4: 2.1, 5: None, 7: 1.2, 8: 1.6, 9: 1.9},   # camera_2 down, to show a red port
+        "dns": [{"ms": 3.2, "err": None, "stats_err": None,
+                 "stats": {"on": True, "version": "v0.107.69", "queries": 48213, "blocked": 7120, "avg_ms": 11.4, "period": "24 hours"}},
+                {"ms": 0.8, "err": None, "stats_err": None,
+                 "stats": {"on": False, "version": "v0.107.69", "queries": 9310, "blocked": 0, "avg_ms": 4.2, "period": "24 hours"}}],
         "ctrs": {k: [{"name": n, "state": st, "status": "running" if st == "ok" else "exited", "health": None} for n, st in v] for k, v in {
             "servarr": [("gluetun", "ok"), ("sonarr", "ok"), ("radarr", "ok"), ("lidarr", "ok"), ("prowlarr", "ok"), ("qbittorrent", "ok"),
                         ("nzbget", "ok"), ("seerr", "ok"), ("slskd", "ok"), ("soularr", "warn"), ("byparr", "ok"), ("portainer", "ok")],
@@ -900,6 +1011,24 @@ def test():
     assert w0.get("with_willow") and not any(a[0] == "pass" for a in w0.get("actions", []))
     assert v["todo"][0]["title"] == "Gift for Sabrina" and v["todo"][-1]["kind"] == "todo" and v["todo_ok"]
     assert [x["title"] for x in v["todo_done"]] == ["Book the car service", "Claude: tidy the Sonarr root folders", "Renew the domain"]
+    # the Network tab: ten ports, the empty ones empty, a dead camera red, pve's port carries pve's traffic
+    ports = {p["n"]: p for p in v["network"]["switch"]["ports"]}
+    assert len(ports) == 10 and ports[1]["state"] == "empty" and ports[3]["state"] == "up" and ports[5]["state"] == "down"
+    assert ports[7]["net"] == next(h["net"] for h in v["map"]["hosts"] if h["id"] == "pve") and ports[9]["uplink"] and ports[10]["sfp"]
+    assert ports[8]["poe"] and not ports[9]["poe"]
+    assert ports[7]["model"].startswith("Intel") and ports[4]["mac"] == "e4:30:22:4a:8a:e8" and "mac" not in ports[1]
+    d = v["network"]["dns"]
+    assert d[0]["led"] == "on" and d[1]["led"] == "warn" and "protection is off" in d[1]["why"]
+    s = demo_sources()
+    s["switch"], s["dns"] = OSError("x"), OSError("x")
+    v2 = build(s)["network"]
+    assert all(p["state"] in ("empty", "unknown") for p in v2["switch"]["ports"]) and not v2["switch"]["checked"]
+    assert [x["led"] for x in v2["dns"]] == [None, None]
+    s = demo_sources()
+    s["dns"] = [{"ms": None, "err": "No answer on port 53", "stats": None, "stats_err": "x"},
+                {"ms": 1, "err": None, "stats": None, "stats_err": "AdGuard refused the login"}]
+    d = build(s)["network"]["dns"]
+    assert d[0]["led"] == "off" and d[1]["led"] == "warn" and d[1]["why"] == "Resolves, but no numbers: AdGuard refused the login"
     assert v["todo_done"][1]["actions"][0][0] == "copy" and v["todo_done"][0]["done_at"]
     s = demo_sources()   # the list endpoint down: Current still comes from Willow's tasks, All has no closed items
     s["list"] = OSError("timed out")
