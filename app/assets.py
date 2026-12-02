@@ -14,7 +14,7 @@ def _compute() -> str:
     # every file a page links with ?v=: one left off the list keeps its old copy in browsers (and in the phone app's
     # service worker, which caches /static/ by full address) after a deploy
     for name in ("app.js", "style.css", "tokens.css", "skin.css", "shell.js", "shell.css", "look.css", "weather.js", "weather.css",
-                 "favicon.svg", "icons/icon-180.png"):
+                 "favicon.svg", "icons/icon-180.png", "../nexus/static/app.js", "../nexus/static/app.css", "../nexus/static/bundle.css"):
         try:
             digest.update((base / name).read_bytes())
         except OSError:
