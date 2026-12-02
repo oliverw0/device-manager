@@ -813,13 +813,18 @@ function wires() {
     const bridgeY = lab.cy, total = sum(nodes.map((n) => n.g?.net)), pveNet = view.map.hosts.find((h) => h.id === "pve")?.net;
     wire(`M${x0} ${card.t} V${bridgeY}`, pveNet || total);
     const half = (parseFloat(getComputedStyle(pve.querySelector(".guests")).rowGap) || 32) / 2; // each row's bus runs mid-gap above it
-    if (keys.length) wire(`M${x0} ${bridgeY} V${keys[keys.length - 1] - half}`, total);
+    // the bends where the trunk turns into the last row and each row turns down into its last guest belong to one
+    // path each, with a 16px stub before the bend (so rounded() can curve them), instead of two lines meeting
+    const S = 16, lastY = keys.length ? keys[keys.length - 1] - half : 0;
+    if (keys.length) wire(`M${x0} ${bridgeY} V${lastY - S}`, total);
     dots.push(`<rect class="w-bridge" x="${x0 - 5}" y="${bridgeY - 5}" width="10" height="10"/>`);
     for (const k of keys) {
       const row = rows.get(k).sort((a, b) => a.r.l - b.r.l), y = k - half;
-      wire(`M${x0} ${y} H${row[row.length - 1].r.cx}`, sum(row.map((n) => n.g?.net)));
+      const end = row[row.length - 1].r.cx;
+      wire(`${y === lastY ? `M${x0} ${y - S} V${y}` : `M${x0} ${y}`} H${end - S}`, sum(row.map((n) => n.g?.net)));
       for (const n of row) {
-        wire(`M${n.r.cx} ${y} V${n.r.t}`, n.g?.net, n.g?.state === "down" ? "down" : n.g?.state === "up" ? "" : "unknown");
+        const drop = n.r.cx === end ? `M${end - S} ${y} H${end} V${n.r.t}` : `M${n.r.cx} ${y} V${n.r.t}`;
+        wire(drop, n.g?.net, n.g?.state === "down" ? "down" : n.g?.state === "up" ? "" : "unknown");
       }
     }
   }
