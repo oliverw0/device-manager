@@ -563,7 +563,7 @@ function portLine(p) { // what's under a port: what answers there, and its traff
   if (p.state === "empty") return "";
   if (p.state === "unknown") return "Not checked";
   if (p.state === "down") return "No answer";
-  return p.net ? rates(p.net, false, true) : `${p.ms} ms`;
+  return p.net ? rates(p.net, false, true) : `Answers :${p.tcp}`; // connect times are noisy (taken alongside every other source)
 }
 function network(v) {
   const sw = v.network.switch, used = sw.ports.filter((p) => p.state !== "empty"), up = used.filter((p) => p.state === "up").length;
@@ -610,7 +610,7 @@ function portTip(p) {
   const why = p.state === "empty" ? (p.sfp ? "No SFP module in the cage." : "Nothing plugged in.")
     : p.state === "unknown" ? "NEXUS couldn't run its checks, so this port's state isn't known."
     : p.state === "down" ? `Nothing answered on ${esc(p.what)} (:${p.tcp}) at ${esc(p.ip)}. Unplugged, off or crashed: an unmanaged switch can't say which.`
-    : `${esc(p.what)} (:${p.tcp}) at ${esc(p.ip)} answered in ${p.ms} ms.`;
+    : `${esc(p.what)} (:${p.tcp}) at ${esc(p.ip)} answered (${p.ms} ms to connect).`;
   return `<div class="tip-head"><span class="led ${led}"></span><b>Port ${p.sfp ? `${p.n} (SFP)` : p.n}${p.name ? `, ${esc(p.name)}` : ""}</b><span class="chip chip-sm ${chip}">${PORT_WORD[p.state]}</span></div>
     <div class="tip-why">${why}</div>
     ${p.uplink ? `<div class="tip-read">The uplink to the router</div>` : ""}${p.poe ? `<div class="tip-read">PoE+ port</div>` : ""}
