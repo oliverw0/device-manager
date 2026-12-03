@@ -45,6 +45,14 @@ def _p(key, severity, source, title, detail="", push=False):
 
 RESTART_WINDOW = 30 * 60
 RESTART_LOOP = 3  # restarts within the window
+# exit codes of a container stopped on purpose: finished cleanly, Ctrl-C, or `docker stop`'s SIGTERM / SIGKILL after its grace period
+CLEAN_EXITS = {0, 130, 137, 143}
+
+
+def stopped_cleanly(c: dict) -> bool:
+    """An exited container that finished or was stopped (by hand, by Lobby, by compose), not one that crashed.
+    Clients older than 1.4.0 send no exit_code, so their stopped containers still count as problems."""
+    return "exited" in (c.get("status") or "").lower() and c.get("exit_code") in CLEAN_EXITS and not c.get("oom_killed")
 
 
 def restart_loops(d: Device, now: float | None = None) -> dict[str, int]:
@@ -143,7 +151,7 @@ def detect(d: Device, checks: list[ServiceCheck], now: datetime, host: Device | 
         if c["name"] in loops:
             out.append(_p(f"restarts:{c['name']}", "high", "Container", f"{c['name']} keeps restarting",
                           f"{loops[c['name']]} restarts in the last 30 minutes. Check its logs.", push=True))
-        if c.get("status") != "running":
+        if c.get("status") != "running" and not stopped_cleanly(c):
             out.append(_p(f"container:{c['name']}", "warning", "Container", f"{c['name']} {c.get('status') or 'stopped'}", c.get("image") or ""))
         elif c.get("health") == "unhealthy":
             out.append(_p(f"health:{c['name']}", "warning", "Container", f"{c['name']} unhealthy",
@@ -482,13 +490,16 @@ if __name__ == "__main__":  # ponytail: self-check
                    {"mount": "/", "percent": 93, "used_bytes": 93 * GIB, "total_bytes": 100 * GIB},
                    {"mount": "/data", "percent": 40}]},
                    "apt": {"upgradable": 12, "reboot_required": True},
-                   "docker_containers": [{"name": "web", "status": "running"}, {"name": "mqtt", "status": "exited"}]}))
+                   "docker_containers": [{"name": "web", "status": "running"}, {"name": "mqtt", "status": "exited"},
+                                         {"name": "game", "status": "exited", "exit_code": 0},  # stopped on purpose
+                                         {"name": "dl", "status": "exited", "exit_code": 1},
+                                         {"name": "oom", "status": "exited", "exit_code": 137, "oom_killed": True}]}))
     hb = ServiceCheck(id=7, device_id=1, name="backup", kind="heartbeat", interval_seconds=86400, grace_seconds=900,
                       last_status="down", last_checked_at=now - timedelta(hours=27))
     tls = ServiceCheck(id=8, device_id=1, name="site", kind="http", target="https://x", last_status="up",
                        cert_expires_at=now + timedelta(days=2))
     got = {p["key"]: p for p in detect(d, [hb, tls], now)}
-    assert set(got) == {"disk:/", "cpu", "updates", "container:mqtt", "check:7", "cert:8"}, got
+    assert set(got) == {"disk:/", "cpu", "updates", "container:mqtt", "container:dl", "container:oom", "check:7", "cert:8"}, got
     assert got["disk:/"]["severity"] == "high" and "7.0 GiB left" in got["disk:/"]["detail"]
     assert got["cert:8"]["severity"] == "high" and "2 days" in got["cert:8"]["title"]
     assert "Last ping 1d 3h ago" in got["check:7"]["detail"]

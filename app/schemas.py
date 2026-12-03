@@ -61,6 +61,8 @@ class DockerContainerInfo(BaseModel):
     health: Optional[str] = None         # Docker healthcheck: healthy | unhealthy | starting; None = no healthcheck
     restart_count: Optional[int] = None  # restarts by the restart policy since created (loops show here)
     ports: List[int] = []                # published host ports
+    exit_code: Optional[int] = None      # when not running: 0/130/137/143 = stopped on purpose, else crashed
+    oom_killed: Optional[bool] = None
 
 
 class AptInfo(BaseModel):

@@ -17,7 +17,7 @@
       <tbody>
         {% for c in containers %}
         <tr class="clickable" onclick="navTo('/devices/{{ c.device_id }}')">
-          <td>{{ ui.container_status(c.status) }}</td>
+          <td>{{ ui.container_status(c) }}</td>
           <td class="name-cell"><span class="name">{{ c.name }}</span><span class="sub">{{ c.image }}</span></td>
           <td>{{ c.device_name }}</td>
           <td>{% if c.stack %}<span class="chip info">{{ c.stack }}</span>{% else %}<span class="faint">—</span>{% endif %}</td>

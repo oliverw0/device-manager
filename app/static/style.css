@@ -715,6 +715,7 @@ body { overflow-x: hidden; overflow-x: clip; }
 .c-dot.ok { background: var(--green); box-shadow: var(--glow-green); }
 .c-dot.bad { background: var(--red); box-shadow: var(--glow-red); }
 .c-dot.warn { background: var(--amber); box-shadow: var(--glow-amber); }
+.c-dot.neutral { background: var(--muted); }
 
 .st-ico { display: none; }  /* spark-toggle shows text on desktop, icon on mobile */
 

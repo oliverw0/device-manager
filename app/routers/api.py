@@ -10,6 +10,7 @@ from .. import apt_check, notifier, ssh_keys
 from ..config import settings
 from ..database import get_session
 from ..models import AlertEvent, ContainerHistory, Device, ReportHistory
+from ..problems import stopped_cleanly
 from ..schemas import ClientReport
 from ..security import get_device_from_api_key
 
@@ -173,7 +174,7 @@ def submit_report(
     # container running -> exited/dead transitions (only for names in both reports)
     for container in report.docker_containers:
         was = prev_status.get(container.name)
-        if was and _is_running(was) and not _is_running(container.status):
+        if was and _is_running(was) and not _is_running(container.status) and not stopped_cleanly(container.model_dump()):
             message = f"{device.name}: container {container.name} is {container.status}"
             session.add(AlertEvent(device_id=device.id, device_name=device.name, kind="container_down", message=message))
             _notify(device, message, key=f"container:{container.name}", title="Container stopped", priority="high", tags="whale,warning")

@@ -677,8 +677,8 @@ function gnode(g) {
     <svg class="spark" data-spark="${g.id}" viewBox="0 0 100 18" preserveAspectRatio="none"></svg>${ctrs(g)}</div>`;
 }
 // one square per Docker container the machine's client reports (what the old Map page showed): green running, amber
-// not running or unhealthy, red exited or the machine is offline. Hover for its name and state.
-const CTR_WORD = { ok: "running", warn: "needs a look", bad: "stopped" };
+// not running or unhealthy, red crashed or the machine is offline, grey stopped on purpose (exited cleanly). Hover for its name and state.
+const CTR_WORD = { ok: "running", warn: "needs a look", bad: "stopped", off: "stopped" };
 function ctrs(n) {
   if (!n.ctrs?.length) return "";
   return `<span class="ctrs" aria-label="${n.ctrs.length} containers">${n.ctrs.map((c) =>
@@ -913,7 +913,7 @@ function tipHtml(el) {
     ${r ? `<div class="tip-read">${[r.cpu != null ? `CPU ${Math.round(r.cpu)}%` : "", r.mem != null ? `MEM ${Math.round(r.mem)}%` : "",
       r.disk ? `DISK ${Math.round(r.disk.percent)}%` : "", r.containers ? `${r.containers[0]}/${r.containers[1]} CONTAINERS` : "", r.updates ? `${r.updates} UPDATES` : ""].filter(Boolean).join(" · ")}</div>` : ""}
     ${n.net ? `<div class="tip-read">${rates(n.net)}</div>` : ""}
-    ${!opening && (n.ctrs || []).some((c) => c.state !== "ok") ? `<ul class="tip-list">${n.ctrs.filter((c) => c.state !== "ok").slice(0, 4).map((c) =>
+    ${!opening && (n.ctrs || []).some((c) => c.state === "bad" || c.state === "warn") ? `<ul class="tip-list">${n.ctrs.filter((c) => c.state === "bad" || c.state === "warn").slice(0, 4).map((c) =>
       `<li class="${c.state === "bad" ? "bad" : "warn"}">${esc(c.name)}: ${esc(c.status || CTR_WORD[c.state])}</li>`).join("")}</ul>` : ""}
     <div class="tip-foot">${opening ? `Click to open ${esc(opening)}.` : n.device_id ? "Click to open its page in Devices." : "Click for details."}</div>`;
 }

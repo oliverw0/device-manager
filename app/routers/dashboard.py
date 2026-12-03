@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, delete, select
 
-from .. import gaming, remote, topology
+from .. import gaming, problems, remote, topology
 from ..config import settings
 from ..database import get_session
 from ..models import AlertEvent, ContainerHistory, Device, HourlyHistory, ReportHistory, ServiceCheck, generate_api_key
@@ -33,6 +33,7 @@ def apt_count() -> int:
 
 
 templates.env.globals["apt_count"] = apt_count
+templates.env.globals["stopped_cleanly"] = problems.stopped_cleanly
 
 
 def _fmt_uptime(seconds) -> str:

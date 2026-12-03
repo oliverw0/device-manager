@@ -156,6 +156,8 @@ def sent(request: Request, session: Session = Depends(get_session)):
 # ---------- map ----------
 def _container_state(c: dict, online: bool) -> str:
     s = (c.get("status") or "").lower()
+    if online and problems.stopped_cleanly(c):
+        return "off"
     if not online or "exited" in s or "dead" in s:
         return "bad"
     if "running" not in s or c.get("health") == "unhealthy":
