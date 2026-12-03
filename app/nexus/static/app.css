@@ -219,13 +219,6 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 .hostcard .svcs { display: flex; flex-direction: column; gap: 6px; padding: 12px; }
 .chiplink { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 12.5px; }
 .chiplink:hover { text-decoration: none; border-color: var(--green-line); color: var(--text-strong); }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font: 10.5px var(--font-mono); color: var(--muted); letter-spacing: 0.04em; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-.legend .led { width: 7px; height: 7px; }
-.legend .lg-units { margin-left: auto; }
-.lg-flow { width: 22px; height: 2px; background: linear-gradient(90deg, var(--green-dim) 0 7px, var(--green) 7px 13px, var(--green-dim) 13px); display: inline-block; }
-.lg-quiet { width: 22px; height: 1px; background: #39413d; display: inline-block; }
-.lg-idle { width: 22px; height: 2px; background: repeating-linear-gradient(90deg, #4a525e 0 2px, transparent 2px 7px); display: inline-block; }
 /* wires: colour means traffic. Busy links are green with a pulse; idle and unmeasured ones thin grey; unknown dotted, down dashed red */
 .w-base { fill: none; stroke: #39413d; stroke-width: 1.2; }
 .w-base.up { stroke: var(--green-dim); stroke-width: 1.5; }
@@ -410,7 +403,6 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
   .tier-top { gap: 30px; }
   .node { min-width: 0; }
   .guests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .legend .lg-units { margin-left: 0; }
   .msg { max-width: 92%; }
   .quick { max-height: 54px; }
   .rail-left { grid-template-columns: minmax(0, 1fr); }
@@ -513,7 +505,6 @@ a.node:hover, a.hostcard-head:hover, a.gnode:hover { text-decoration: none; bord
 @media (max-height: 1000px) and (min-width: 1361px) {
   .tier-top { margin-bottom: 30px; }
   .guests { gap: 26px 12px; padding-top: 18px; }
-  .sec-map .legend { display: none; }
 }
 @media (max-height: 860px) and (min-width: 1361px) {
   .hostcard-head .model { display: none; }
@@ -806,11 +797,13 @@ body[data-view="overview"] .v-overview, body[data-view="network"] .v-network, bo
 .swp-list .swp-st { font-size: 11px; color: var(--muted); text-align: right; }
 .swp-list .swp-st .rates { align-items: flex-end; }
 /* the map: the switch under the router, a light per port */
-.sw-mini { display: flex; gap: 3px; margin-top: 5px; }
-.sw-mini i { width: 7px; height: 7px; border-radius: 1px; background: var(--border-strong); }
+/* each port a tiny solid RJ45 socket (latch notch at the bottom) or a flat SFP cage, all on one baseline */
+.sw-mini { display: flex; align-items: flex-end; gap: 3px; margin-top: 6px; }
+.sw-mini i { flex: none; margin: 0; width: 9px; height: 8px; background: var(--border-strong); clip-path: polygon(0 0, 100% 0, 100% 72%, 72% 72%, 72% 100%, 28% 100%, 28% 72%, 0 72%); }
+.sw-mini i.sfp { width: 11px; height: 6px; clip-path: none; }
 .sw-mini i.up { background: var(--green); }
 .sw-mini i.down { background: var(--red); }
-.sw-mini i.empty { background: none; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.sw-mini i.empty { background: var(--border); }
 .w-base.wifi { stroke-dasharray: 5 5; }
 
 /* both AdGuards: the light is a real lookup, the numbers are AdGuard's own */

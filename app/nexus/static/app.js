@@ -528,7 +528,7 @@ function map(v) {
        <div style="min-width:0"><div class="nm">Router</div><div class="ad">${esc(m.router.sub)}</div></div></a>
      <div class="node node-sw" data-wire="switch" data-tip="switch">${SWITCH_ICON}
        <div style="min-width:0"><div class="nm">Switch</div><div class="ad">${esc(v.network.switch.model)}</div>
-         <div class="sw-mini" aria-hidden="true">${v.network.switch.ports.map((p) => `<i class="${p.state}"></i>`).join("")}</div></div></div>`;
+         <div class="sw-mini" aria-hidden="true">${v.network.switch.ports.map((p) => `<i class="${p.state}${p.sfp ? " sfp" : ""}"></i>`).join("")}</div></div></div>`;
   const head = (h) => `<button type="button" class="hostcard-head" data-node="h:${esc(h.id)}" aria-label="${esc(h.name)}: details">${icon(h.icon, h.name)}
         <span class="txt"><span class="nm">${esc(h.name)}</span><span class="ad ellipsis">${esc(h.sub)}</span>${h.model ? `<span class="model ellipsis">${esc(h.model)}</span>` : ""}</span>
         <span data-rates="h:${esc(h.id)}">${h.net ? rates(h.net) : h.led && h.led !== "off" ? `<span class="rates quiet"><span class="dn">NOT MEASURED</span></span>` : ""}</span>
