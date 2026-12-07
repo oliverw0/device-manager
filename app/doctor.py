@@ -268,6 +268,9 @@ async def heal_pipeline(now: float | None = None) -> list[str]:
             c = s.get(ServiceCheck, cid)
             if c:
                 c.last_checked_at = None  # read it again next sweep
+                if title == "qBittorrent fixed":  # chase_wanted runs next and reads this: don't hold it back
+                    c.issues = json.dumps([i for i in issues if i["key"] != "peers"])
+                    c.last_status = "up"
                 s.add(c)
                 s.commit()
     for cid, device_id, issues in arrs:  # Prowlarr: an indexer failing for over a day, once
