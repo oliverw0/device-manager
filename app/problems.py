@@ -82,11 +82,22 @@ def check_problems(c: ServiceCheck, now: datetime) -> list[dict]:
                           f"Expected every {ago(c.interval_seconds)} (+{ago(c.grace_seconds)} grace). {last}", push=True))
         return out
     if c.kind == "arr":
-        # one problem per show / film, named in full; pushed by push_downloads, grouped
+        # one problem per show / film, named in full; pushed by push_downloads, grouped,
+        # or (fakes, stalls, why something isn't downloading) by the doctor
+        from . import doctor
+        for i in json.loads(c.issues) if c.issues else []:
+            out.append(_p(f"check:{c.id}:{i['key']}", i.get("severity") or "warning", "Downloads", i["title"], i.get("detail") or ""))
+        for key, f in doctor.findings(c.id).items():
+            out.append(_p(f"check:{c.id}:{key}", f.get("severity") or "warning", "Downloads", f["title"], f.get("detail") or ""))
+        if c.last_status == "down":
+            out.append(_p(f"check:{c.id}", "warning", "Downloads", f"{c.name}: can't read its queue", c.last_error or "", push=True))
+        return out
+    if c.kind == "qbittorrent":  # the doctor restarts it and pushes how that went
         for i in json.loads(c.issues) if c.issues else []:
             out.append(_p(f"check:{c.id}:{i['key']}", i.get("severity") or "warning", "Downloads", i["title"], i.get("detail") or ""))
         if c.last_status == "down":
-            out.append(_p(f"check:{c.id}", "warning", "Downloads", f"{c.name}: can't read its queue", c.last_error or "", push=True))
+            refused = "refused" in (c.last_error or "")
+            out.append(_p(f"check:{c.id}", "high", "Downloads", f"{c.name}: can't read qBittorrent", c.last_error or "", push=refused))
         return out
     if c.kind in ("pbs", "proxmox"):
         source = "Backups" if c.kind == "pbs" else "Proxmox"
@@ -211,14 +222,16 @@ def push_downloads(checks: list[ServiceCheck], devices: dict, now: datetime, see
     (title, message) pairs sent."""
     seen = json.loads(_read(seen_path) or "{}")
     keep, sent = {}, []
+    from . import doctor
     for c in checks:
-        if c.kind != "arr" or not c.enabled:
-            continue
+        if c.kind != "arr" or not c.enabled or doctor.app_of(c.id) in ("Lidarr", "Prowlarr"):
+            continue  # Lidarr: Muso clears its stuck downloads; Prowlarr: the doctor pushes failing indexers
         before = seen.get(str(c.id), {})
         if c.last_status == "down":
             keep[str(c.id)] = before  # unreadable for now: don't forget what was already pushed
             continue
-        issues = json.loads(c.issues) if c.issues else []
+        # fakes and stalls are the doctor's: it blocklists them and searches again by itself
+        issues = [i for i in (json.loads(c.issues) if c.issues else []) if i["key"].split(":")[0] == "stuck" and not i["key"].split(":")[1].startswith("a")]  # a: a Lidarr album, Muso's
         keep[str(c.id)] = {i["key"]: i.get("ids", []) for i in issues}
         fresh = [i for i in issues if set(i.get("ids", [])) - set(before.get(i["key"], []))]
         d = devices.get(c.device_id)
@@ -380,7 +393,7 @@ def digest(session: Session, now: datetime, disks_before: dict) -> tuple[str, di
                 continue
             took = f"for {ago(((p.resolved_at or now) - p.opened_at).total_seconds())}" if p.resolved_at else "still"
             add("Went offline", f"{name(p.device_id)} at {_hm(p.opened_at)}, {took}" + ("" if p.resolved_at else " offline"))
-        elif arr.split_key(p.key):
+        elif arr.split_key(p.key) or ":why:" in p.key:
             if p.opened_at >= since:
                 add("Downloads", f"New: {p.title}" + (f" (cleared {_hm(p.resolved_at)})" if p.resolved_at else ""))
         elif p.opened_at >= since and p.key != "updates":  # pending updates aren't news
@@ -419,7 +432,7 @@ def digest(session: Session, now: datetime, disks_before: dict) -> tuple[str, di
     days = {since.strftime("%Y-%m-%d"), now.strftime("%Y-%m-%d")}
     for r in session.exec(select(CheckDay).where(CheckDay.day.in_(days))).all():
         c = checks.get(r.check_id)
-        if c and c.kind not in ("pbs", "proxmox", "arr") and r.ok < r.total and c.device_id not in quiet:
+        if c and c.kind not in ("pbs", "proxmox", "arr", "qbittorrent") and r.ok < r.total and c.device_id not in quiet:
             add("Errors", f"{c.name}: {r.total - r.ok} failed check{'s' if r.total - r.ok != 1 else ''} ({r.day[5:]})")
 
     order = ["Backups", "Proxmox", "Errors", "Downloads", "Went offline", "Restarted", "Storage"]

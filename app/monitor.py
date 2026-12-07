@@ -8,13 +8,13 @@ from urllib.parse import urlsplit
 import httpx
 from sqlmodel import Session, delete, select
 
-from . import arr, dnscheck, notifier, pbs, problems, proxmox, topology
+from . import arr, dnscheck, doctor, notifier, pbs, problems, proxmox, topology, torrent
 from .config import settings
 from .database import engine
 from .models import AlertEvent, ContainerHistory, Device, HourlyHistory, ReportHistory, ServiceCheck
 
 # checks that report a list of findings, each its own problem (pushed by problems.sync)
-ISSUE_KINDS = ("pbs", "proxmox", "arr")
+ISSUE_KINDS = ("pbs", "proxmox", "arr", "qbittorrent")
 
 logger = logging.getLogger("devicemanager.monitor")
 
@@ -193,6 +193,12 @@ async def _run_check(kind: str, target: str, secret: str = "", expect: str = "")
             return ("up" if ok else "down"), ms(), error, summary, issues
         except arr.ArrError as exc:
             return "down", None, str(exc), None, None  # None: keep what it last found
+    if kind == "qbittorrent":
+        try:
+            ok, summary, error, issues = await torrent.check(target, secret, settings.qbit_interface)
+            return ("up" if ok else "down"), ms(), error, summary, issues
+        except torrent.TorrentError as exc:
+            return "down", None, str(exc), None, []
     if kind == "dns":
         up, error = await dnscheck.check(target, expect)
         return ("up" if up else "down"), (ms() if up else None), error, None, None
@@ -401,6 +407,7 @@ async def run_forever() -> None:
             await check_services()
             await asyncio.to_thread(problems.run)
             healthy = True
+            await doctor.run()  # fakes and stalls now; wanted searches and the pipeline hourly
         except Exception:
             logger.exception("monitor loop iteration failed")
         if healthy:

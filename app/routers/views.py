@@ -15,7 +15,7 @@ from .dashboard import AEST, templates
 
 router = APIRouter()
 
-KIND_GROUP = {"http": "Services", "tcp": "Services", "dns": "DNS", "heartbeat": "Jobs", "pbs": "Backups", "proxmox": "Proxmox", "arr": "Downloads"}
+KIND_GROUP = {"http": "Services", "tcp": "Services", "dns": "DNS", "heartbeat": "Jobs", "pbs": "Backups", "proxmox": "Proxmox", "arr": "Downloads", "qbittorrent": "Downloads"}
 GROUP_ORDER = ["DNS", "Proxmox", "Backups", "Services", "Downloads", "Jobs"]
 
 

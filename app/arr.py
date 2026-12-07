@@ -28,6 +28,10 @@ class ArrError(Exception):
 
 
 STOPPED_GRACE = 30 * 60  # a 0 B torrent stopped this long is blocked, not a magnet still fetching metadata
+METADATA_GRACE = 3600    # still fetching a magnet's metadata after this long: nobody is sharing it
+NO_SEEDS_GRACE = 2 * 3600  # "stalled with no connections" this long: no seeders
+_METADATA = re.compile(r"downloading metadata", re.I)
+_NO_SEEDS = re.compile(r"stalled with no connections|no (?:seeds|seeders|peers)", re.I)
 IMPORT_STATES = ("importPending", "importBlocked", "importFailed", "failedPending")
 _EXT = re.compile(r"\.([A-Za-z0-9]{2,4})['\"]?\s*\]?$")
 _DANGER = re.compile(r"dangerous|executable", re.I)
@@ -155,6 +159,9 @@ def assess(records: list[dict], now: float, app: str = "Sonarr") -> tuple[str, l
         stopped = status in ("paused", "stopped") and (age is None or age >= STOPPED_GRACE)
         if size == 0 and (no_files or stopped or status == "completed") or any(_DANGER.search(m) for m in msgs):
             kind = "blocked"
+        elif age is not None and (age >= METADATA_GRACE and any(_METADATA.search(m) for m in msgs)
+                                  or age >= NO_SEEDS_GRACE and any(_NO_SEEDS.search(m) for m in msgs)):
+            kind = "stalled"
         elif r.get("trackedDownloadStatus") in ("warning", "error") and (r.get("trackedDownloadState") or "") in IMPORT_STATES:
             kind = "stuck"
         else:
@@ -180,6 +187,11 @@ def assess(records: list[dict], now: float, app: str = "Sonarr") -> tuple[str, l
             title = f"{what} failed to download: {reason}"
             detail = (f"Fake release{'s' if many else ''}: the torrent client skipped the file{'s' if many else ''}. "
                       f"Remove & search again blocklists {'them' if many else 'it'} and finds another.")
+        elif g["kind"] == "stalled":
+            reason = "stuck fetching metadata" if any(_METADATA.search(m) for m in g["msgs"]) else "no seeders"
+            title = f"{what} isn't downloading: {reason}"
+            detail = (f"Nobody is sharing {'these releases' if many else 'this release'}. "
+                      f"NEXUS blocklists {'them' if many else 'it'} and searches again (up to 3 times a day).")
         else:
             reason = stuck_reason(g["msgs"])
             title = f"{what} didn't import: {reason}"
@@ -190,6 +202,7 @@ def assess(records: list[dict], now: float, app: str = "Sonarr") -> tuple[str, l
                        "eps": episodes(g["codes"]) if g["codes"] else "", "reason": reason})
     blocked = [g for g in groups.values() if g["kind"] == "blocked"]
     stuck = [g for g in groups.values() if g["kind"] == "stuck"]
+    stalled = [g for g in groups.values() if g["kind"] == "stalled"]
     count = lambda gs: sum(max(len(g["codes"]), len(g["ids"])) for g in gs)
     parts = [f"{len({r.get('downloadId') or r.get('id') for r in records})} in queue"]
     if blocked:
@@ -198,9 +211,43 @@ def assess(records: list[dict], now: float, app: str = "Sonarr") -> tuple[str, l
                      + (f" ({', '.join(exts)})" if exts else ""))
     if stuck:
         parts.append(f"{count(stuck)} didn't import")
+    if stalled:
+        parts.append(f"{count(stalled)} stalled")
     if have:
         parts.append(f"{have} already in the library")
-    return ", ".join(parts) + ("" if blocked or stuck else ", nothing stuck"), issues
+    return ", ".join(parts) + ("" if blocked or stuck or stalled else ", nothing stuck"), issues
+
+
+INDEXER_GRACE = 86400  # an indexer failing this long is news; Prowlarr's own short backoffs aren't
+
+
+def _when(iso: str | None) -> float | None:
+    try:
+        t = datetime.fromisoformat((iso or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def indexer_issues(indexers: list[dict], statuses: list[dict], now: float) -> tuple[str, list[dict]]:
+    """Prowlarr's indexers and their failure status -> (summary, issues): one
+    issue per enabled indexer that has been failing for over a day. Pure."""
+    names = {i["id"]: i.get("name") or f"indexer {i['id']}" for i in indexers if i.get("enable")}
+    failing, issues = [], []
+    for s in statuses:
+        iid = s.get("indexerId")
+        until, since = _when(s.get("disabledTill")), _when(s.get("initialFailure"))
+        if iid not in names or until is None or until < now:
+            continue
+        failing.append(names[iid])
+        if since is not None and now - since >= INDEXER_GRACE:
+            day = datetime.fromtimestamp(since, timezone.utc)
+            issues.append({"key": f"indexer:{iid}", "severity": "warning", "push": True,
+                           "title": f"{names[iid]} has been failing since {day.day} {day:%b}",
+                           "detail": f"Prowlarr keeps switching it off after errors. Searches go to the other "
+                                     f"{len(names) - 1} indexer{'s' if len(names) != 2 else ''}. Fix or remove it in Prowlarr."})
+    summary = f"{len(names)} indexers" + (f", {len(failing)} failing ({', '.join(sorted(failing))})" if failing else ", all working")
+    return summary, issues
 
 
 def in_library(r: dict) -> bool:
@@ -234,6 +281,11 @@ async def check(url: str, api_key: str, now: float | None = None) -> tuple[bool,
     try:
         async with httpx.AsyncClient(timeout=15, headers={"X-Api-Key": api_key}) as c:
             base, app = await _base(c, url)
+            if app == "Prowlarr":  # no queue: its indexers are what can break
+                indexers = (await c.get(f"{base}/indexer")).json()
+                statuses = (await c.get(f"{base}/indexerstatus")).json()
+                summary, issues = indexer_issues(indexers, statuses, now)
+                return True, summary, None, issues
             r = await c.get(f"{base}/queue", params=QUEUE_PARAMS)
             if r.status_code >= 400:
                 raise ArrError(f"{app} answered {r.status_code} for its queue: {r.text[:150]}")
@@ -314,6 +366,13 @@ def _sync_base(c: httpx.Client, url: str) -> tuple[str, str]:
     raise ArrError(f"Couldn't read {url} (HTTP {r.status_code if r is not None else '?'}).")
 
 
+def api_base(url: str, api_key: str) -> tuple[str, str]:
+    """-> (app name, API base). Blocking."""
+    with httpx.Client(timeout=20, headers={"X-Api-Key": api_key}) as c:
+        base, app = _sync_base(c, url)
+    return app, base
+
+
 def _files(c: httpx.Client, base: str, field: str, ids: list[int]) -> dict[int, int] | None:
     """{episode/movie id: its file id (0 = none)}; None for apps where it isn't read (Lidarr)."""
     if field == "episodeId":
@@ -360,6 +419,142 @@ def remove(url: str, api_key: str, download_ids: list[str]) -> dict:
             command_id = r.json().get("id") if r.status_code < 400 else None
     return {"removed": removed, "app": app, "base": base, "field": field, "ids": targets,
             "command_id": command_id, "old": sorted(done), "files": files}
+
+
+# --- what's wanted, and why it isn't downloading (doctor.py's hourly sweep) ---
+
+def wanted(url: str, api_key: str) -> tuple[str, str, list[dict]]:
+    """-> (app name, API base, items): every monitored, released thing the app
+    is missing and that isn't in its queue. An item is a film, a season of a
+    show (its missing episodes together) or an album:
+    {id, name, added (epoch), search (command body), lookup (/release params)}.
+    Blocking."""
+    with httpx.Client(timeout=60, headers={"X-Api-Key": api_key}) as c:
+        base, app = _sync_base(c, url)
+        if app == "Prowlarr":  # indexers only: nothing is wanted from it
+            return app, base, []
+        r = c.get(f"{base}/wanted/missing", params={"pageSize": 1000, "monitored": "true",
+                                                    "includeSeries": "true", "includeArtist": "true"})
+        records = r.json().get("records") or [] if r.status_code < 400 else []
+        queue = c.get(f"{base}/queue", params={"pageSize": 1000}).json().get("records") or []
+    return app, base, group_wanted(records, queue, time.time())
+
+
+def group_wanted(records: list[dict], queue: list[dict], now: float) -> list[dict]:
+    """wanted/missing records (films, episodes or albums) minus what's queued
+    -> items. Pure, for testing."""
+    queued = {(f, q[f]) for q in queue for f in ("movieId", "episodeId", "albumId") if q.get(f)}
+    items, seasons = [], {}
+    for r in records:
+        if "episodeNumber" in r:  # Sonarr: group a season's missing episodes
+            aired = _when(r.get("airDateUtc"))
+            if aired is None or aired > now or ("episodeId", r["id"]) in queued:
+                continue
+            s = seasons.setdefault((r["seriesId"], r["seasonNumber"]), {
+                "series": r.get("series") or {}, "eps": [], "codes": set(), "aired": 0})
+            s["eps"].append(r["id"])
+            s["codes"].add((r["seasonNumber"], r["episodeNumber"]))
+            s["aired"] = max(s["aired"], aired)
+        elif "artistId" in r:  # Lidarr: report only, so no search or lookup
+            if ("albumId", r["id"]) in queued:
+                continue
+            art = (r.get("artist") or {}).get("artistName")
+            items.append({"id": f"a{r['id']}", "name": " – ".join(x for x in (art, r.get("title")) if x),
+                          "added": _when(r.get("releaseDate")) or now, "search": None, "lookup": None})
+        else:  # Radarr
+            if r.get("isAvailable") is False or ("movieId", r["id"]) in queued:
+                continue
+            name = f"{r['title']} ({r['year']})" if r.get("year") else r.get("title") or "?"
+            items.append({"id": f"m{r['id']}", "name": name, "added": _when(r.get("added")) or now,
+                          "search": {"name": "MoviesSearch", "movieIds": [r["id"]]}, "lookup": {"movieId": r["id"]}})
+    for (sid, season), s in seasons.items():
+        one = len(s["eps"]) == 1
+        items.append({"id": f"s{sid}:{season}", "name": f"{s['series'].get('title') or '?'} {episodes(s['codes'])}",
+                      "added": max(s["aired"], _when(s["series"].get("added")) or 0),
+                      "search": {"name": "EpisodeSearch", "episodeIds": s["eps"]} if one
+                      else {"name": "SeasonSearch", "seriesId": sid, "seasonNumber": season},
+                      "lookup": {"episodeId": s["eps"][0]} if one else {"seriesId": sid, "seasonNumber": season}})
+    return items
+
+
+def search(url: str, api_key: str, base: str, command: dict) -> bool:
+    """Start the app's own search (it grabs the best release it accepts)."""
+    with httpx.Client(timeout=20, headers={"X-Api-Key": api_key}) as c:
+        return c.post(f"{base}/command", json=command).status_code < 400
+
+
+def lookup(api_key: str, base: str, params: dict) -> list[dict]:
+    """The interactive search: every release the indexers have, with the app's
+    verdict on each. Slow (it asks every indexer). Blocking."""
+    with httpx.Client(timeout=180, headers={"X-Api-Key": api_key}) as c:
+        r = c.get(f"{base}/release", params=params)
+        if r.status_code >= 400:
+            raise ArrError(f"release lookup answered {r.status_code}: {r.text[:120]}")
+        return r.json()
+
+
+def grab(api_key: str, base: str, guid: str, indexer_id: int) -> tuple[bool, str]:
+    """Download this release, whatever the app thinks of it. Works only while
+    it's in the app's release cache (about 30 min after a lookup)."""
+    with httpx.Client(timeout=60, headers={"X-Api-Key": api_key}) as c:
+        r = c.post(f"{base}/release", json={"guid": guid, "indexerId": indexer_id})
+    return r.status_code < 400, r.text[:150]
+
+
+_REJECTED = [  # the app's rejection -> a few words; first match wins
+    (re.compile(r"in queue|meets cutoff|not an upgrade|existing file|already", re.I), "not better than what you have"),
+    (re.compile(r"blocklist", re.I), "blocklisted"),
+    (re.compile(r"larger than maximum", re.I), "too big"),
+    (re.compile(r"smaller than minimum", re.I), "too small"),
+    (re.compile(r"custom format|score", re.I), "low score"),
+    (re.compile(r"language", re.I), "wrong language"),
+    (re.compile(r"seeders", re.I), "too few seeders"),
+    (re.compile(r"not wanted in profile|quality", re.I), "wrong quality"),
+    (re.compile(r"unknown|wrong (?:movie|series|episode|season)|unable to parse|match", re.I), "doesn't match"),
+    (re.compile(r"delay", re.I), "delayed"),
+    (re.compile(r"retention|age", re.I), "too old"),
+]
+GRABBABLE = {"too big", "too small", "low score", "too few seeders", "wrong quality"}  # Oliver's call, not a bad file
+
+
+def rejected(r: dict) -> str:
+    msgs = [x if isinstance(x, str) else (x.get("message") or x.get("reason") or "") for x in r.get("rejections") or []]
+    for m in msgs:
+        for rx, words in _REJECTED:
+            if rx.search(m):
+                return words
+    return (msgs[0][:40] if msgs else "rejected")
+
+
+def why(releases: list[dict]) -> dict:
+    """An interactive search's results -> {reason, approved, best}. reason is
+    phone-sized ('' when something was approved); approved is the release the
+    app would take; best is the most-seeded release rejected only for a
+    preference (size, quality, score), which a button can grab anyway. Pure."""
+    n = len(releases)
+    approved = next((r for r in releases if r.get("approved")), None)
+    if approved:
+        return {"reason": "", "approved": approved, "best": None}
+    if not n:
+        return {"reason": "no releases on any indexer", "approved": None, "best": None}
+    seeded = [r for r in releases if r.get("protocol") != "torrent" or (r.get("seeders") or 0) > 0]
+    plural = "s" if n != 1 else ""
+    if not seeded:
+        return {"reason": f"{n} release{plural}, none with seeders", "approved": None, "best": None}
+    counts: dict[str, int] = {}
+    for r in seeded:
+        counts[rejected(r)] = counts.get(rejected(r), 0) + 1
+    top = sorted(counts, key=lambda k: -counts[k])[:2]
+    reason = f"{n} release{plural}, all rejected ({', '.join(top)})"
+    picks = [r for r in seeded if rejected(r) in GRABBABLE]
+    best = max(picks, key=lambda r: r.get("seeders") or 0) if picks else None
+    return {"reason": reason, "approved": None, "best": best}
+
+
+def describe(r: dict) -> str:
+    """'YTS: Film (1988) 1080p BRRip x264-YTS, 2.2 GB, 100 seeders'"""
+    seeds = f", {r['seeders']} seeders" if r.get("protocol") == "torrent" and r.get("seeders") is not None else ""
+    return f"{(r.get('indexer') or '?').replace(' (Prowlarr)', '')}: {r.get('title')}, {(r.get('size') or 0) / 1e9:.1f} GB{seeds}"
 
 
 _REPORTS = re.compile(r"(\d+) reports? downloaded", re.I)
@@ -456,7 +651,7 @@ def split_key(key: str) -> tuple[int, str] | None:
     """A problem key "check:7:blocked:s12" -> (7, "blocked:s12"), the check and
     its issue key; None for anything that isn't a download problem."""
     parts = key.split(":", 2)
-    if len(parts) == 3 and parts[0] == "check" and parts[1].isdigit() and parts[2].split(":")[0] in ("blocked", "stuck"):
+    if len(parts) == 3 and parts[0] == "check" and parts[1].isdigit() and parts[2].split(":")[0] in ("blocked", "stuck", "stalled"):
         return int(parts[1]), parts[2]
     return None
 
@@ -548,4 +743,63 @@ if __name__ == "__main__":  # ponytail: self-check
     assert j["done_label"] == "1 of 2 downloaded", j
     upgrade = dict(w, files={11: 40, 12: 41})  # had files already: only new ones count
     assert progress(upgrade, searching, [], {11: 40, 12: 41}, now)["status"] == "running"
+
+    # --- stalls: a magnet nobody shares, a torrent with no seeders ---
+    film = lambda i, ago, msg, **kw: {"id": i, "downloadId": f"D{i}", "title": "Dirty Rotten Scoundrels 1988 1080p", "size": 0,
+                                      "sizeleft": 0, "status": "queued", "movieId": 62, "added": iso(ago),
+                                      "movie": {"title": "Dirty Rotten Scoundrels", "year": 1988}, "trackedDownloadStatus": "ok",
+                                      "trackedDownloadState": "downloading", "errorMessage": msg, **kw}
+    meta = "qBittorrent is downloading metadata"
+    assert assess([film(1, 600, meta)], now)[1] == []  # 10 minutes in: still normal
+    summary, issues = assess([film(1, 2 * 3600, meta)], now)
+    assert [i["key"] for i in issues] == ["stalled:m62"] and summary == "1 in queue, 1 stalled", summary
+    assert issues[0]["title"] == "Dirty Rotten Scoundrels (1988) isn't downloading: stuck fetching metadata", issues[0]["title"]
+    seedless = film(2, 3 * 3600, "The download is stalled with no connections", size=3_600_000_000, sizeleft=3_600_000_000)
+    assert assess([seedless], now)[1][0]["reason"] == "no seeders"
+    assert assess([{**seedless, "added": iso(3600)}], now)[1] == []  # an hour without peers can still pick up
+    assert split_key("check:3:stalled:m62") == (3, "stalled:m62")
+
+    # --- Prowlarr ---
+    idx = [{"id": 5, "name": "Torrent Downloads", "enable": True}, {"id": 2, "name": "YTS", "enable": True},
+           {"id": 9, "name": "Old", "enable": False}]
+    st = [{"indexerId": 5, "disabledTill": iso(-3600), "initialFailure": iso(90 * 86400)},
+          {"indexerId": 2, "disabledTill": iso(-600), "initialFailure": iso(3600)},  # a short backoff: not news yet
+          {"indexerId": 9, "disabledTill": iso(-600), "initialFailure": iso(90 * 86400)}]  # switched off by hand
+    summary, issues = indexer_issues(idx, st, now)
+    assert summary == "2 indexers, 2 failing (Torrent Downloads, YTS)" and [i["key"] for i in issues] == ["indexer:5"], (summary, issues)
+    assert issues[0]["title"].startswith("Torrent Downloads has been failing since ") and issues[0]["push"]
+    assert indexer_issues(idx, [{"indexerId": 5, "disabledTill": iso(60)}], now) == ("2 indexers, all working", [])
+
+    # --- wanted ---
+    recs = [{"id": 62, "title": "Paddington 2", "year": 2017, "added": iso(3600), "isAvailable": True},
+            {"id": 63, "title": "Future Film", "year": 2027, "added": iso(60), "isAvailable": False},
+            {"id": 64, "title": "Queued Film", "year": 2020, "added": iso(60), "isAvailable": True},
+            *[{"id": 100 + e, "seriesId": 46, "seasonNumber": 2, "episodeNumber": e, "airDateUtc": iso(86400 * (10 - e)),
+               "series": {"title": "The Jackal", "added": iso(300 * 86400)}} for e in (1, 2, 3)],
+            {"id": 200, "seriesId": 47, "seasonNumber": 1, "episodeNumber": 4, "airDateUtc": iso(3600), "series": {"title": "New Show"}},
+            {"id": 201, "seriesId": 47, "seasonNumber": 1, "episodeNumber": 5, "airDateUtc": iso(-86400), "series": {"title": "New Show"}},
+            {"id": 5240, "title": "Hush", "artistId": 133, "releaseDate": iso(160 * 86400), "artist": {"artistName": "Band"}}]
+    items = {i["id"]: i for i in group_wanted(recs, [{"movieId": 64}], now)}
+    assert set(items) == {"m62", "s46:2", "s47:1", "a5240"}, items  # not released, queued and future episodes left out
+    assert items["m62"]["search"] == {"name": "MoviesSearch", "movieIds": [62]} and items["m62"]["name"] == "Paddington 2 (2017)"
+    assert items["s46:2"]["name"] == "The Jackal S02E01–E03" and items["s46:2"]["search"]["name"] == "SeasonSearch"
+    assert items["s46:2"]["lookup"] == {"seriesId": 46, "seasonNumber": 2} and now - items["s46:2"]["added"] == 7 * 86400
+    assert items["s47:1"]["search"] == {"name": "EpisodeSearch", "episodeIds": [200]} and items["s47:1"]["lookup"] == {"episodeId": 200}
+    assert items["a5240"]["search"] is None and items["a5240"]["name"] == "Band – Hush"
+
+    # --- why it isn't downloading ---
+    rel = lambda title, seeders, size, *why, **kw: {"title": title, "seeders": seeders, "size": size, "protocol": "torrent",
+                                                    "indexer": "YTS (Prowlarr)", "guid": title, "indexerId": 2,
+                                                    "approved": not why, "rejections": list(why), **kw}
+    big = "2.0 GB is larger than maximum allowed 792.0 MB (for Dirty Rotten Scoundrels)"
+    assert why([]) == {"reason": "no releases on any indexer", "approved": None, "best": None}
+    assert why([rel("A", 0, 1e9, big), rel("B", 0, 2e9, big)])["reason"] == "2 releases, none with seeders"
+    v = why([rel("YTS 1080p", 100, 2.2e9, big), rel("Remux", 21, 14.7e9, big), rel("x265", 5, 1e9, "Not an upgrade for existing movie file"),
+             rel("Hindi", 300, 2e9, {"reason": "x", "message": "Language Hindi is not wanted"})])
+    assert v["reason"] == "4 releases, all rejected (too big, not better than what you have)" or v["reason"].startswith("4 releases, all rejected ("), v
+    assert v["best"]["title"] == "YTS 1080p", v  # the Hindi one has more seeders but the wrong language: no button for it
+    assert why([rel("ok", 3, 1e9), rel("YTS 1080p", 100, 2.2e9, big)])["approved"]["title"] == "ok"
+    assert why([rel("Hindi", 300, 2e9, "Language Hindi is not wanted")])["best"] is None
+    assert rejected(rel("x", 1, 1, "Hindi is not wanted in profile")) == "wrong quality"
+    assert describe(rel("Film (1988) 1080p BRRip x264-YTS", 100, 2.2e9)) == "YTS: Film (1988) 1080p BRRip x264-YTS, 2.2 GB, 100 seeders"
     print("ok")

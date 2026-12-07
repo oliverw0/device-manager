@@ -10,8 +10,8 @@ from ..models import ServiceCheck
 
 router = APIRouter()
 
-KINDS = ("http", "tcp", "dns", "heartbeat", "pbs", "proxmox", "arr")
-SECRET_KINDS = ("pbs", "proxmox", "arr")  # read with an API token or key; at most every 5 min
+KINDS = ("http", "tcp", "dns", "heartbeat", "pbs", "proxmox", "arr", "qbittorrent")
+SECRET_KINDS = ("pbs", "proxmox", "arr", "qbittorrent")  # read with an API token, key or login; at most every 5 min
 
 
 def _target(kind: str, target: str) -> str:
@@ -20,7 +20,7 @@ def _target(kind: str, target: str) -> str:
         return pbs.normalize_url(target)
     if kind == "proxmox":
         return proxmox.normalize_url(target)
-    if kind == "arr":
+    if kind in ("arr", "qbittorrent"):
         return arr.normalize_url(target)
     return target
 

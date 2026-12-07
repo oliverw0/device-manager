@@ -1415,6 +1415,18 @@ async function removeDownload(id, btn) {
     .finally(() => { btn.disabled = false; problemsRefresh(); });
 }
 
+async function grabRelease(id, btn) {
+  if (!(await ask("Download the best rejected release anyway?
+
+It was turned down for size, quality or score, not for being fake.", "Get it"))) return;
+  btn.disabled = true;
+  fetch(`/problems/${id}/grab`, { method: "POST" })
+    .then((r) => r.json())
+    .then((r) => toast("Get it", r.message || r.detail || "Done", !!r.ok))
+    .catch(() => toast("Get it", "Couldn't reach NEXUS", false))
+    .finally(() => { btn.disabled = false; problemsRefresh(); });
+}
+
 async function ackAll(btn) {
   if (!(await ask("Acknowledge every new problem?", "Ack all"))) return;
   btn.disabled = true;

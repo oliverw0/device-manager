@@ -41,6 +41,7 @@ def health_page(request: Request, session: Session = Depends(get_session)):
     info = {i: serialize_device(d) for i, d in devices.items()}
     open_ = session.exec(select(Problem).where(Problem.resolved_at == None).order_by(Problem.opened_at)).all()  # noqa: E711
     rows = [{"p": p, "d": info.get(p.device_id), "dev": devices.get(p.device_id), "download": bool(arr.split_key(p.key)),
+             "grab": ":why:" in p.key and "Get it downloads it anyway" in (p.detail or ""),
              "since": problems.ago((now - p.opened_at).total_seconds())} for p in open_ if p.device_id in devices]
     # acknowledged ones go in a collapsed list of their own, still in severity order
     groups = [(sev, label, [r for r in rows if r["p"].severity == sev and not r["p"].acked_at]) for sev, label in problems.SEVERITIES]
@@ -80,6 +81,17 @@ def remove_download(problem_id: int, session: Session = Depends(get_session)):
     answer, watches = problems.remove_downloads(session, [p.key])
     from .. import downloads
     return {"ok": True, "message": answer, "watches": [downloads.public(w) for w in watches]}
+
+
+@router.post("/problems/{problem_id}/grab")
+def grab_release(problem_id: int, session: Session = Depends(get_session)):
+    """Get it: the download doctor's best rejected release for something that isn't downloading."""
+    from .. import doctor
+    p = session.get(Problem, problem_id)
+    if not p or ":why:" not in p.key:
+        return JSONResponse({"detail": "Not a download that's waiting"}, status_code=404)
+    answer = doctor.grab_finding(p.key)
+    return {"ok": "downloading" in answer, "message": answer}
 
 
 @router.get("/downloads/{watch_id}.json")
