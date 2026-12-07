@@ -208,6 +208,7 @@ def t_downloads(s: Session, a: dict) -> dict:
     now = datetime.utcnow()
     devices = {d.id: d for d in s.exec(select(Device)).all()}
     stuck = [p for p in _open_problems(s) if arr.split_key(p.key)]
+    waiting = [p for p in _open_problems(s) if ":why:" in p.key or p.key.endswith(":wanted")]  # the download doctor's findings
     queues = [{"name": c.name, "status": c.last_status, "summary": c.summary or None,
                "error": c.last_error if c.last_status == "down" else None}
               for c in s.exec(select(ServiceCheck).where(ServiceCheck.kind == "arr", ServiceCheck.enabled == True)).all()]  # noqa: E712
@@ -216,8 +217,10 @@ def t_downloads(s: Session, a: dict) -> dict:
     running = [w for w in watches if not w["finished"]]
     if running:
         summary += f"; {len(running)} re-download{'s' if len(running) != 1 else ''} in progress"
+    if waiting:
+        summary += f"; {len(waiting)} wanted but not downloading"
     return {"summary": summary + ".", "queues": queues, "stuck": [_problem(p, devices, now) for p in stuck],
-            "redownloads": watches}
+            "not_downloading": [_problem(p, devices, now) for p in waiting], "redownloads": watches}
 
 
 def t_daily_summary(s: Session, a: dict) -> dict:

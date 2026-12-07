@@ -66,6 +66,14 @@ class Settings(BaseSettings):
     tls_warn_days: int = 14
     digest_hour: int = 8
 
+    # The download doctor (doctor.py): how often it searches what's wanted and
+    # checks the pipeline; the container publishing qBittorrent's port (restarted
+    # when qBittorrent can't be reached); the interface qBittorrent should be
+    # bound to ("" to not check).
+    download_sweep_seconds: int = 3600
+    vpn_container: str = "gluetun"
+    qbit_interface: str = "tun0"
+
     # High problems nobody has acknowledged get a "still open" push every this
     # many hours (0 turns reminders off).
     reminder_hours: int = 8

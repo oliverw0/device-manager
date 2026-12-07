@@ -42,6 +42,24 @@ Companion agent: [device-manager-client](https://github.com/oliverw0/device-mana
   downloading with a percentage and time left, imported / nothing found / fake
   again); pressed on the phone, one short push says how it ended. A Downloads
   section in the daily summary.
+- **Download doctor** (`app/doctor.py`): anything wanted in Sonarr or Radarr
+  should be downloading by the next day. Fakes and stalled downloads (a magnet
+  still fetching metadata after an hour, no seeders for two) are blocklisted
+  and searched again by themselves, up to 3 times a day each, then one push
+  saying it gave up. Every hour it searches what's wanted and not in the queue
+  (new things every hour, older ones once a day, 10 an hour), and when a search
+  doesn't get something, a lookup says why ("14 releases, all rejected (too
+  big)", "none with seeders", "no releases on any indexer"): one push per new
+  reason, with a **Get it** button when a rejected release is worth having
+  (rejected for size, quality or score, never language or a bad match). A
+  **qBittorrent** check (user:password) watches DHT nodes and the bound
+  interface; when qBittorrent can't reach peers (or isn't answering), the doctor
+  restarts it (or the VPN container, `VPN_CONTAINER`) once every 6 h at most,
+  reads it again 3 minutes later and pushes how it went. While qBittorrent is
+  broken nothing is blocklisted or searched, so releases aren't blamed for it.
+  A **Prowlarr** check (an arr check pointed at Prowlarr) flags indexers failing
+  for over a day. Lidarr is reported only (Muso and Soularr retry albums).
+  `DOWNLOAD_SWEEP_SECONDS` (3600), `QBIT_INTERFACE` (`tun0`, blank to skip).
 - **Health** (the home page): what needs attention now, every check grouped (DNS, Proxmox,
   Backups, or your own groups) with 30-day uptime, each opening to show what it
   found; a **Timeline** of the last 24h / 7d / 30d; and **Sent alerts** (every

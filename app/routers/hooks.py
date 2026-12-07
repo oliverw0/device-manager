@@ -1,5 +1,6 @@
-"""Buttons on ntfy notifications: Acknowledge, Mute 1h, and Remove & search
-again (stuck downloads).
+"""Buttons on ntfy notifications: Acknowledge, Mute 1h, Remove & search
+again (stuck downloads), and the download doctor's Get it (a rejected release)
+and Bind to tun0 (qBittorrent).
 
 The ntfy app calls these from the phone, without a Pulse session, so each URL
 carries its own signed, week-long token naming the action, device and problem
@@ -51,6 +52,12 @@ def apply(token: str, now: datetime | None = None) -> str:
             return f"{device.name}: muted for 1 hour"
         keys = data.get("k")
         keys = [keys] if isinstance(keys, str) else keys or []
+        if data.get("a") == "grab":  # the doctor's Get it: a rejected release, downloaded anyway
+            from .. import doctor
+            return doctor.grab_finding(keys[0]) if keys else "nothing to get"
+        if data.get("a") == "bind":
+            from .. import doctor
+            return doctor.bind(int(keys[0].split(":")[1])) if keys else "nothing to bind"
         if data.get("a") == "remove":
             answer, watches = problems.remove_downloads(s, keys, notify=True)
             return answer + (". You'll get a push when it's done." if watches else "")

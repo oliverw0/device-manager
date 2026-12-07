@@ -1,7 +1,8 @@
 """Self-check for the Sonarr / Radarr queue check. Run from host/:  python test_downloads.py
 
-Against a fake Sonarr: a show's blocked episodes are one problem, a sweep's
-finds are one short push with Remove & search again / Acknowledge / Mute 1h,
+Against a fake Sonarr: a show's blocked episodes are one problem; fakes and
+stalls are the download doctor's (it blocklists and searches again by itself,
+then says when it gives up), so a sweep only pushes what didn't import;
 nothing is pushed twice (not even after Sonarr is unreachable for a while),
 the buttons and the Health page remove and blocklist, and the daily summary
 has a Downloads section.
@@ -159,34 +160,31 @@ with TestClient(app) as c:
     assert open_[k("blocked:s3")].source == "Downloads" and open_[k("blocked:s3")].severity == "warning"
     assert len(PUSHES) == 1, PUSHES
     push = PUSHES[0]
-    assert push["Title"] == "3 downloads need a look", push["Title"]
-    assert push["body"] == ("Slow Horses S06E01–E03 · failed to download: bad file type (.exe)\n"
-                            "MobLand S02E01 · failed to download: bad file type (.scr)\n"
-                            "Loki S01E02 · didn't import: might be a sample"), push["body"]
+    assert (push["Title"], push["body"]) == ("Loki didn't import", "S01E02 · Might be a sample"), push
     labels = [a.split(",")[1].strip() for a in push["Actions"].split("; ")]
-    assert labels == ["Remove & search again", "Acknowledge", "Mute 1h"], labels
+    assert labels == ["Acknowledge", "Mute 1h"], labels
     assert push["Click"] == "https://pulse.example/health"
     with Session(engine) as s:
         summary = s.get(ServiceCheck, cid).summary
         assert summary == "8 in queue, 4 blocked in 2 titles (.exe, .scr), 1 didn't import, 2 already in the library", summary
 
-    # --- nothing new: nothing pushed; one more episode of a show already pushed: a short push of its own ---
+    # --- nothing new: nothing pushed; one more fake episode: still no push (fakes are the doctor's) ---
     sweep()
     assert len(PUSHES) == 1 and len(SONARR["rescans"]) == 4  # rescans at most every 6 h per show
     QUEUE.append(ep(5, "SH5", "Slow Horses", 3, 6, 5, msg=bad("Slow.Horses.S06E05.exe")))
     sweep()
-    assert len(PUSHES) == 2 and PUSHES[1]["Title"] == "Slow Horses failed to download", PUSHES[1]
-    assert PUSHES[1]["body"] == "S06E01–E03, E05 · Bad file type (.exe)", PUSHES[1]["body"]
+    assert len(PUSHES) == 1, PUSHES[1:]
+    assert open_problems()[k("blocked:s3")].title.startswith("Slow Horses S06E01–E03, E05 failed")
 
     # --- Sonarr unreachable: problems stay, one "can't read" push; back again: no repeat pushes ---
     SONARR["key"] = "rotated"
     sweep()
     open_ = open_problems()
     assert k("blocked:s3") in open_ and f"check:{cid}" in open_, set(open_)
-    assert PUSHES[-1]["body"].startswith("servarr: Sonarr: can't read its queue") and len(PUSHES) == 3, PUSHES[-1]
+    assert PUSHES[-1]["body"].startswith("servarr: Sonarr: can't read its queue") and len(PUSHES) == 2, PUSHES[-1]
     SONARR["key"] = "sonarr-key"
     sweep()
-    assert len(PUSHES) == 3 and f"check:{cid}" not in open_problems()
+    assert len(PUSHES) == 2 and f"check:{cid}" not in open_problems()
 
     # --- Remove & search again from the phone: blocklists every Slow Horses download ---
     token = hooks.action_url("remove", dev, [k("blocked:s3")]).rsplit("/", 1)[1]
@@ -252,5 +250,29 @@ with TestClient(app) as c:
     assert "Downloads\n· Sonarr: " in text, text
     assert "· New: Slow Horses S06E01–E03, E05 failed to download: bad file type (.exe) (cleared" in text, text
     assert "Errors" not in text or "Slow Horses" not in text.split("Downloads")[0], text
+
+    # --- the download doctor: a new fake is blocklisted and searched again by itself, 3 times a day at most ---
+    from app import doctor
+    for n in range(4):
+        QUEUE.append(ep(70 + n, f"BB{n}", "Bad Batch", 9, 1, 1, msg=bad(f"Bad.Batch.S01E01.v{n}.exe")))
+        sweep()
+        n_push = len(PUSHES)
+        did = doctor.fix_queue()
+        if n < 3:
+            assert did and "Bad Batch S01E01 failed" in did[0] and 70 + n in SONARR["deleted"], (n, did)
+            assert len(PUSHES) == n_push  # quietly
+        else:  # the fourth fake today: left alone, one push saying it gave up
+            assert did == [] and 73 not in SONARR["deleted"], did
+            assert PUSHES[-1]["Title"] == "Bad Batch: not downloading" and "Gave up for today after 3" in PUSHES[-1]["body"], PUSHES[-1]
+            doctor.fix_queue()
+            assert len(PUSHES) == n_push + 1  # once a day
+    # ... and while qBittorrent can't reach peers, nothing is blocklisted
+    with Session(engine) as s:
+        s.add(ServiceCheck(device_id=dev, name="qBittorrent", kind="qbittorrent", target="http://q.test:8080", secret="u:p",
+                           last_status="up", issues=json.dumps([{"key": "peers", "title": "x"}])))
+        s.commit()
+    QUEUE.append(ep(80, "BC", "Other Show", 10, 1, 1, msg=bad("Other.Show.S01E01.exe")))
+    sweep()
+    assert doctor.fix_queue() == [] and 80 not in SONARR["deleted"]
 
 print("ok")
