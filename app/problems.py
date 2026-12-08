@@ -164,7 +164,7 @@ def detect(d: Device, checks: list[ServiceCheck], now: datetime, host: Device | 
                           f"{loops[c['name']]} restarts in the last 30 minutes. Check its logs.", push=True))
         if c.get("status") != "running" and not stopped_cleanly(c):
             out.append(_p(f"container:{c['name']}", "warning", "Container", f"{c['name']} {c.get('status') or 'stopped'}", c.get("image") or ""))
-        elif c.get("health") == "unhealthy":
+        elif c.get("status") == "running" and c.get("health") == "unhealthy":  # a stopped one keeps its last health
             out.append(_p(f"health:{c['name']}", "warning", "Container", f"{c['name']} unhealthy",
                           "Running, but its Docker healthcheck is failing.", push=True))
     if state.get("ssh_fail"):
@@ -504,7 +504,7 @@ if __name__ == "__main__":  # ponytail: self-check
                    {"mount": "/data", "percent": 40}]},
                    "apt": {"upgradable": 12, "reboot_required": True},
                    "docker_containers": [{"name": "web", "status": "running"}, {"name": "mqtt", "status": "exited"},
-                                         {"name": "game", "status": "exited", "exit_code": 0},  # stopped on purpose
+                                         {"name": "game", "status": "exited", "exit_code": 0, "health": "unhealthy"},  # stopped on purpose
                                          {"name": "dl", "status": "exited", "exit_code": 1},
                                          {"name": "oom", "status": "exited", "exit_code": 137, "oom_killed": True}]}))
     hb = ServiceCheck(id=7, device_id=1, name="backup", kind="heartbeat", interval_seconds=86400, grace_seconds=900,
