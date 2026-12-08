@@ -17,7 +17,7 @@ os.chdir(tempfile.mkdtemp())
 os.symlink(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app"), "app")
 os.makedirs("data", exist_ok=True)
 
-from sqlmodel import Session, SQLModel  # noqa: E402
+from sqlmodel import Session, SQLModel, select  # noqa: E402
 
 from app import monitor, notifier  # noqa: E402
 from app.database import engine  # noqa: E402
@@ -91,6 +91,24 @@ run("down", nas_online=False)
 run("down", nas_online=False)
 run("up")
 assert SENT == [], SENT
+
+# two checks on one address going down together: one push
+with Session(engine) as s:
+    s.add(ServiceCheck(device_id=1, name="Rakazo bot: lab", kind="http", target="http://x/health/lab",
+                       interval_seconds=300, last_status="up"))
+    s.commit()
+SENT.clear()
+for _ in range(2):
+    STATUS["now"] = "down"
+    with Session(engine) as s:
+        for c in s.exec(select(ServiceCheck)).all():
+            c.last_checked_at = None
+            s.add(c)
+        s.get(Device, nas_id).last_seen_at = datetime.utcnow()
+        s.get(Device, 1).last_seen_at = datetime.utcnow()
+        s.commit()
+    asyncio.run(monitor.check_services())
+assert SENT == ["Service down"], SENT
 
 # a machine quiet for two reports counts as down before NEXUS marks it offline
 with Session(engine) as s:

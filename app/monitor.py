@@ -295,7 +295,7 @@ async def check_services() -> None:
     if not due:
         return
     results = await asyncio.gather(*[_run_check(*c[1:]) for c in due])
-    held = _load_held()
+    held, downs = _load_held(), {}
     with Session(engine) as session:
         for (cid, kind, *_), (status, latency, error, summary, issues) in zip(due, results):
             check = session.get(ServiceCheck, cid)
@@ -337,7 +337,7 @@ async def check_services() -> None:
                         msg = f"{dname}: {check.name} is DOWN ({error or check.target})"
                         session.add(AlertEvent(device_id=check.device_id, device_name=dname, kind="service_down", message=msg))
                         if device:
-                            _notify(device, msg, key=f"check:{cid}", title="Service down", priority="high", tags="red_circle")
+                            downs.setdefault(urlsplit(check.target).netloc or check.target, []).append((device, cid, check.name, msg))
                         held[str(cid)] = "pushed"
             else:
                 held.pop(str(cid), None)
@@ -346,6 +346,12 @@ async def check_services() -> None:
                     session.add(AlertEvent(device_id=check.device_id, device_name=dname, kind="service_up", message=msg))
                     if device and state in (None, "pushed"):   # only if its going down was pushed
                         _notify(device, msg, title="Service recovered", priority="default", tags="green_circle")
+        # checks on one address that go down together (one server, several health paths) are one push
+        for where, group in downs.items():
+            device, cid, _, msg = group[0]
+            if len(group) > 1:
+                msg = f"{device.name}: {len(group)} checks on {where} are DOWN: " + ", ".join(g[2] for g in group)
+            _notify(device, msg, key=f"check:{cid}", title="Service down", priority="high", tags="red_circle")
         session.commit()
     _save_held(held)
 
