@@ -1416,9 +1416,7 @@ async function removeDownload(id, btn) {
 }
 
 async function grabRelease(id, btn) {
-  if (!(await ask("Download the best rejected release anyway?
-
-It was turned down for size, quality or score, not for being fake.", "Get it"))) return;
+  if (!(await ask("Download the best rejected release anyway?\n\nIt was turned down for size, quality or score, not for being fake.", "Get it"))) return;
   btn.disabled = true;
   fetch(`/problems/${id}/grab`, { method: "POST" })
     .then((r) => r.json())
