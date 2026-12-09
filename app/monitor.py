@@ -295,6 +295,7 @@ async def check_services() -> None:
     if not due:
         return
     results = await asyncio.gather(*[_run_check(*c[1:]) for c in due])
+    held, downs = _load_held(), {}
     with Session(engine) as session:
         for (cid, kind, *_), (status, latency, error, summary, issues) in zip(due, results):
             check = session.get(ServiceCheck, cid)
@@ -313,20 +314,83 @@ async def check_services() -> None:
             problems.record_check(session, cid, status == "up", now)
             if kind in ISSUE_KINDS:
                 continue  # each finding is pushed as its own problem by problems.sync
-            if prev != status and status in ("up", "down"):
-                device = session.get(Device, check.device_id)
-                dname = device.name if device else "device"
-                if status == "down":
-                    msg = f"{dname}: {check.name} is DOWN ({error or check.target})"
-                    session.add(AlertEvent(device_id=check.device_id, device_name=dname, kind="service_down", message=msg))
-                    if device:
-                        _notify(device, msg, key=f"check:{cid}", title="Service down", priority="high", tags="red_circle")
-                elif prev == "down":  # up after being down = recovery
+            if status not in ("up", "down"):
+                continue
+            device = session.get(Device, check.device_id)
+            dname = device.name if device else "device"
+            state = held.get(str(cid))
+            if status == "down":
+                if prev != "down" and state is None:
+                    # first failure: look again in a couple of minutes before pushing. A machine that just died
+                    # has stopped reporting by then, and its own "Device offline" push says it all
+                    held[str(cid)] = "wait"
+                    check.last_checked_at = datetime.utcnow() - timedelta(seconds=max(0, check.interval_seconds - RECHECK_SECONDS))
+                elif state in ("wait", "held"):
+                    lost = machines_down(session)
+                    if lost:   # most likely that machine: hold the push until every machine is back
+                        if state == "wait":
+                            session.add(AlertEvent(device_id=check.device_id, device_name=dname, kind="service_down",
+                                                   message=f"{dname}: {check.name} is down while {', '.join(lost)} "
+                                                           "is offline: no push for the service"))
+                        held[str(cid)] = "held"
+                    else:
+                        msg = f"{dname}: {check.name} is DOWN ({error or check.target})"
+                        session.add(AlertEvent(device_id=check.device_id, device_name=dname, kind="service_down", message=msg))
+                        if device:
+                            downs.setdefault(urlsplit(check.target).netloc or check.target, []).append((device, cid, check.name, msg))
+                        held[str(cid)] = "pushed"
+            else:
+                held.pop(str(cid), None)
+                if prev == "down":
                     msg = f"{dname}: {check.name} recovered"
                     session.add(AlertEvent(device_id=check.device_id, device_name=dname, kind="service_up", message=msg))
-                    if device:
+                    if device and state in (None, "pushed"):   # only if its going down was pushed
                         _notify(device, msg, title="Service recovered", priority="default", tags="green_circle")
+        # checks on one address that go down together (one server, several health paths) are one push
+        for where, group in downs.items():
+            device, cid, _, msg = group[0]
+            if len(group) > 1:
+                msg = f"{device.name}: {len(group)} checks on {where} are DOWN: " + ", ".join(g[2] for g in group)
+            _notify(device, msg, key=f"check:{cid}", title="Service down", priority="high", tags="red_circle")
         session.commit()
+    _save_held(held)
+
+
+RECHECK_SECONDS = 150   # a dead machine is marked offline after 150 s (offline_after) / quiet for 2 reports
+
+
+def _held_path():
+    return settings.data_dir() / "checks_held.json"
+
+
+def _load_held() -> dict:
+    """{check id: "wait" (failed once, looking again), "held" (failed while a machine is offline: no push yet),
+    "pushed" (Service down went out)}."""
+    try:
+        return json.loads(_held_path().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_held(held: dict) -> None:
+    try:
+        _held_path().write_text(json.dumps(held))
+    except OSError:
+        logger.exception("couldn't save checks_held.json")
+
+
+def machines_down(session: Session, now: datetime | None = None) -> list[str]:
+    """Machines NEXUS has lost, or that have missed two reports (not ones switched off on purpose). While any is
+    down, a failing check is most likely on it or behind it, and the machine's own push covers it.
+    ponytail: holds every service push during any machine outage; a per-check "needs" list if that's too broad."""
+    now = now or datetime.utcnow()
+    out = []
+    for d in session.exec(select(Device)).all():
+        if d.offline_ok or d.last_seen_at is None:
+            continue
+        if not d.is_online or now - d.last_seen_at > timedelta(seconds=2 * (d.report_interval_seconds or 60)):
+            out.append(d.name)
+    return out
 
 
 def prune_history(session: Session) -> None:
